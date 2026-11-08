@@ -19,6 +19,18 @@ maintained in the open; every kind of contribution is welcome.
   the README.
 - **Improve the docs or add a translation** under `custom_components/lionchief/translations/`.
 
+## Start here
+
+- [docs/architecture.md](docs/architecture.md) is the code map: how data flows, the rules that
+  must not be broken and a recipe for every common change (new command, entity, locomotive
+  family, option, service, status frame).
+- [AGENTS.md](AGENTS.md) is the short rulebook. If you work with a coding assistant, point it at
+  that file first; the recipes, the consistency tests and `scripts/lint` are there so that
+  changes stay consistent no matter who or what writes them.
+- The code is deliberately uniform: entities are description based, commands are registered in
+  one table and built by one function each, and every file starts with a docstring that says
+  what it is for and how to extend it. Please keep it that way.
+
 ## Development setup
 
 ```bash
@@ -46,6 +58,8 @@ run them. Please add tests for new behaviour and keep `scripts/lint` green.
 ## Pull requests
 
 - Keep commits focused and use conventional commit messages (`feat:`, `fix:`, `docs:`, `chore:`).
-- Run `scripts/lint` before pushing; CI runs ruff, mypy, pytest, hassfest and the HACS action.
+- Run `scripts/lint` before pushing; CI runs ruff, mypy, pytest (with a coverage floor and the
+  consistency checks in `tests/test_consistency.py`), hassfest and the HACS action.
+- Add a line to `CHANGELOG.md` under *Unreleased*.
 - Describe what you tested and on which locomotive.
 - By contributing you agree that your work is released under the MIT license.

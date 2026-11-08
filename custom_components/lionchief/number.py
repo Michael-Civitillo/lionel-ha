@@ -1,4 +1,11 @@
-"""Number entities: speed and volumes."""
+"""Number entities: speed and volumes.
+
+Adding a number entity: append a ``LionChiefNumberDescription`` to ``DESCRIPTIONS``
+(key, how to read the value from ``TrainState``, which client method sets it, and
+optionally the profile dependent maximum and support check), then add its name
+to ``strings.json``/``translations/en.json`` and its icon to ``icons.json``, and
+list it in ``EXPECTED`` in ``tests/test_entities.py``.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +21,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .coordinator import LionChiefCoordinator
 from .entity import LionChiefEntity
 from .lionchief_ble.client import LionChiefClient
 from .lionchief_ble.const import SPEED_MAX, SPEED_MIN
@@ -24,7 +32,13 @@ from .profiles import Profile
 
 @dataclass(frozen=True, kw_only=True)
 class LionChiefNumberDescription(NumberEntityDescription):
-    """Describe a LionChief number entity."""
+    """Describe a LionChief number entity.
+
+    ``value_fn`` reads the current value from the locomotive state (``None`` when
+    it was never set), ``set_fn`` sends a new value through the client,
+    ``max_fn`` lets the maximum depend on the locomotive profile and
+    ``supported_fn`` decides whether the entity exists for a profile.
+    """
 
     value_fn: Callable[[TrainState], int | None]
     set_fn: Callable[[LionChiefClient, int], Awaitable[None]]
@@ -33,6 +47,7 @@ class LionChiefNumberDescription(NumberEntityDescription):
 
 
 def _sound_volume(channel: SoundChannel, key: str) -> LionChiefNumberDescription:
+    """Build the description for one sound channel volume (horn, bell, ...)."""
     return LionChiefNumberDescription(
         key=key,
         translation_key=key,
@@ -48,6 +63,7 @@ def _sound_volume(channel: SoundChannel, key: str) -> LionChiefNumberDescription
 
 
 DESCRIPTIONS: tuple[LionChiefNumberDescription, ...] = (
+    # The main control: raw speed steps, exactly what the locomotive understands.
     LionChiefNumberDescription(
         key="speed",
         translation_key="speed",
@@ -81,7 +97,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the number entities."""
+    """Create the number entities the locomotive's profile supports."""
     data = entry.runtime_data
     async_add_entities(
         LionChiefNumber(data.coordinator, description)
@@ -94,9 +110,12 @@ class LionChiefNumber(LionChiefEntity, NumberEntity):
     """A number controlling the locomotive."""
 
     entity_description: LionChiefNumberDescription
+    # The locomotive does not confirm most commands; we show what we last sent.
     _attr_assumed_state = True
 
-    def __init__(self, coordinator, description: LionChiefNumberDescription) -> None:  # type: ignore[no-untyped-def]
+    def __init__(
+        self, coordinator: LionChiefCoordinator, description: LionChiefNumberDescription
+    ) -> None:
         """Initialise the entity."""
         self.entity_description = description
         super().__init__(coordinator, description.key)

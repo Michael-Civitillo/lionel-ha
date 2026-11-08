@@ -1,4 +1,9 @@
-"""Constants for the Lionel LionChief integration."""
+"""Constants for the Lionel LionChief integration.
+
+Keys used in config entries, options, services and events live here so every
+module spells them the same way. Protocol constants (UUIDs, ranges) live in
+``lionchief_ble/const.py`` instead.
+"""
 
 from __future__ import annotations
 
@@ -19,11 +24,11 @@ PLATFORMS: Final = [
     Platform.SWITCH,
 ]
 
-# Config entry data
-CONF_LOCAL_NAME: Final = "local_name"
-CONF_IDENTITY: Final = "identity"
+# Config entry data (entry.data). CONF_ADDRESS from homeassistant.const is the key.
+CONF_LOCAL_NAME: Final = "local_name"  # advertised name at the time of setup
+CONF_IDENTITY: Final = "identity"  # Device Information strings, stored after first connect
 
-# Options
+# Options (entry.options). Each needs a label and description in strings.json.
 CONF_IDLE_TIMEOUT: Final = "idle_timeout"
 CONF_ALWAYS_CONNECTED: Final = "always_connected"
 CONF_HORN_PULSE_DURATION: Final = "horn_pulse_duration"

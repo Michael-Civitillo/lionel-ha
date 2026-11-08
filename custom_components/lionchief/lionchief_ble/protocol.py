@@ -7,6 +7,14 @@ Wire format::
 where ``checksum = (256 - sum(opcode + arguments)) mod 256``. Locomotives have
 been observed to accept frames with wrong checksums, but we always send the
 value captured from the official app.
+
+Every command has a small ``*_frame`` builder below. Builders validate their
+arguments (``_ranged``/``_byte``) and never touch Bluetooth; the client sends
+the bytes they return, and the tests compare them against captured frames.
+
+To add a command: add the opcode to ``commands.py``, write a ``<name>_frame``
+builder here, give it a worked example in ``tests/test_protocol.py``, then add
+a ``set_<name>`` method to ``client.py``.
 """
 
 from __future__ import annotations
@@ -159,7 +167,15 @@ def disconnect_frame() -> bytes:
 
 
 def parse_notification(data: bytes | bytearray) -> StatusUpdate | UnknownFrame:
-    """Decode a notification received on the status characteristic."""
+    """Decode a notification received on the status characteristic.
+
+    Only the status report ``00 81 02 <speed> <direction> 03 0C <flags>`` is
+    understood today. Anything else is returned as :class:`UnknownFrame` so it
+    can be logged, shown in diagnostics and decoded by the community later.
+    To decode a new frame type, add a dataclass in ``models.py``, return it from
+    here when the opcode matches, and copy its values into ``TrainState`` in
+    ``client._notification_handler``.
+    """
     raw = bytes(data)
     if (
         len(raw) >= STATUS_MIN_LENGTH

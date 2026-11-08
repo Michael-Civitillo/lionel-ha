@@ -1,4 +1,15 @@
-"""Integration level services (horn, announce, send_command)."""
+"""Integration level services (horn, announce, send_command).
+
+Services are registered once per Home Assistant instance (``async_setup``) and
+target locomotives through the usual entity/device/area/label selectors. The
+target is resolved to config entries with ``async_extract_config_entry_ids``,
+so any entity of a locomotive can be used as the target.
+
+To add a service: add the name and field constants to ``const.py``, a schema and
+handler here, register it in ``async_setup_services``, describe it in
+``services.yaml`` and ``strings.json``, give it an icon in ``icons.json`` and add
+a test in ``tests/test_services.py``.
+"""
 
 from __future__ import annotations
 

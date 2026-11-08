@@ -6,6 +6,12 @@ LionChief engines. Newer families (LionChief Plus 2.0, the 2023+ "Bluetooth
 protocol with extra commands. Profiles decide which entities are created and
 which experimental commands are offered, so adding a newly decoded engine is a
 table entry rather than a code change.
+
+To add a family: add a ``LocomotiveType`` value, a ``Profile`` in ``PROFILES``,
+a ``_MODEL_HINTS`` entry so it is recognised automatically, the option label in
+``strings.json`` (``selector.locomotive_type.options``) and a row in
+``docs/compatibility.md``. Gate family specific entities with
+``supported_fn=lambda profile: profile.<flag>`` in the platform files.
 """
 
 from __future__ import annotations

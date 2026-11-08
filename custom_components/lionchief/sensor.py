@@ -1,4 +1,10 @@
-"""Sensors: signal strength and last status frame."""
+"""Sensors: signal strength and the last raw status frame.
+
+Both are diagnostics and disabled by default. The last frame sensor exists for
+protocol discovery on locomotives we do not fully understand yet: enable it,
+operate the train with the official remote or app connected through Home
+Assistant, and watch what the locomotive reports.
+"""
 
 from __future__ import annotations
 
@@ -24,7 +30,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the sensors."""
+    """Create the diagnostic sensors."""
     coordinator = entry.runtime_data.coordinator
     async_add_entities([LionChiefRssiSensor(coordinator), LionChiefLastFrameSensor(coordinator)])
 
@@ -45,7 +51,7 @@ class LionChiefRssiSensor(LionChiefEntity, SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        """Return the last RSSI."""
+        """Return the RSSI of the last advertisement seen."""
         return self.train.rssi
 
 
@@ -62,12 +68,12 @@ class LionChiefLastFrameSensor(LionChiefEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        """Return the last frame as hex."""
+        """Return the last frame as hex, e.g. ``00 81 02 0C 02 03 0C 0D``."""
         frame = self.train.last_frame
         return frame_to_hex(frame) if frame else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose the decoded status, when the frame could be decoded."""
+        """Expose the decoded status when the frame could be decoded."""
         status = self.train.last_status
         return {"decoded": status.as_dict() if status else None}

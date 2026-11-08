@@ -56,6 +56,7 @@ async def async_get_config_entry_diagnostics(
                 "opcode": f"{spec.opcode:02X}",
                 "arguments": spec.arguments,
                 "confidence": spec.confidence,
+                "source": spec.source,
             }
             for spec in COMMANDS
         ],

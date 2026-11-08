@@ -1,4 +1,9 @@
-"""Binary sensor: connection state."""
+"""Binary sensor: whether Home Assistant currently holds the Bluetooth connection.
+
+Useful for automations ("the remote cannot be used while this is on") and for
+troubleshooting. It stays available even when the locomotive is away so it can
+show "disconnected" instead of "unavailable".
+"""
 
 from __future__ import annotations
 
@@ -20,7 +25,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the binary sensor."""
+    """Create the connection binary sensor."""
     async_add_entities([LionChiefConnectedSensor(entry.runtime_data.coordinator)])
 
 

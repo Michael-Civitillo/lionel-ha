@@ -1,4 +1,19 @@
-"""Config and options flows for the Lionel LionChief integration."""
+"""Config and options flows for the Lionel LionChief integration.
+
+Three ways into the config flow:
+
+* ``async_step_bluetooth``: Home Assistant discovered a locomotive through the
+  matchers in ``manifest.json``. We set the unique id (the address) and ask the
+  user to confirm (``async_step_bluetooth_confirm``); discovery must never
+  create an entry silently.
+* ``async_step_user``: the user clicked "Add integration". We list the
+  locomotives currently seen by any adapter and let them pick one.
+* ``LionChiefOptionsFlow``: the options form. Saving reloads the entry so the
+  client is rebuilt with the new settings.
+
+No connection is attempted during the flow: the locomotive may be unpowered,
+and everything needed (address and name) is in the advertisement.
+"""
 
 from __future__ import annotations
 

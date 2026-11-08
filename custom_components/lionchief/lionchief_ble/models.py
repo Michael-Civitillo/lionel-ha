@@ -120,7 +120,14 @@ class UnknownFrame:
 
 @dataclass(slots=True)
 class TrainState:
-    """Last known (mostly optimistic) state of a locomotive."""
+    """Last known (mostly optimistic) state of a locomotive.
+
+    The locomotive rarely reports its state, so most fields simply remember the
+    last command we sent. ``None`` means "never set since start-up". Status
+    notifications (``StatusUpdate``) overwrite speed, direction, lights and bell
+    when they arrive. One instance lives in the client and is shared with the
+    coordinator and entities; only the client mutates it.
+    """
 
     speed: int = 0
     direction: Direction = Direction.FORWARD

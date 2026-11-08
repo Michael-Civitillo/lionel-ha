@@ -1,4 +1,19 @@
-"""Push coordinator that bridges the BLE client and Home Assistant."""
+"""Push coordinator that bridges the BLE client and Home Assistant.
+
+There is no polling. The client fires a callback whenever the locomotive state
+changes (a command was sent or a status frame arrived) and the coordinator
+passes it to the entities with ``async_set_updated_data``.
+
+The coordinator also owns everything that needs Home Assistant APIs but relates
+to the locomotive as a whole:
+
+* availability: the locomotive is available while it advertises or while we are
+  connected (a connected locomotive does not advertise);
+* fresh ``BLEDevice`` objects and RSSI from every advertisement;
+* the ``lionchief_frame`` event for every status notification;
+* persisting the Device Information strings in the config entry and on the
+  device registry entry once they have been read.
+"""
 
 from __future__ import annotations
 
@@ -60,8 +75,10 @@ class LionChiefCoordinator(DataUpdateCoordinator[TrainState]):
         self.client = client
         self.profile = profile
         self.address = client.address
+        # Entities read state straight from the client; ``data`` is the same object.
         self.data = client.state
-        # The device was present when the entry was set up.
+        # True while Home Assistant's Bluetooth stack sees the locomotive advertising.
+        # Setup only succeeds when the device was found, so it starts True.
         self._seen = True
 
     @property
@@ -78,7 +95,11 @@ class LionChiefCoordinator(DataUpdateCoordinator[TrainState]):
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
-        """Subscribe to client and Bluetooth events; returns an unsubscribe callable."""
+        """Subscribe to client and Bluetooth events; returns an unsubscribe callable.
+
+        Called once from ``async_setup_entry`` and undone automatically when the
+        entry unloads (``entry.async_on_unload``).
+        """
         unsubscribers = [
             self.client.register_callback(self._handle_state),
             self.client.register_frame_callback(self._handle_frame),

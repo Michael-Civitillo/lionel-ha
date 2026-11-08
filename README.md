@@ -31,6 +31,21 @@ welcome; see [Contributing](#contributing).
 > [compatibility report](https://github.com/Michael-Civitillo/lionel-ha/issues/new?template=compatibility_report.yml)
 > for your engine, whether it works or not.
 
+## Quick start
+
+1. **Give Home Assistant a Bluetooth radio** within a few metres of the track: a USB adapter on
+   the Home Assistant machine (passed through to the VM if you run one) or an ESPHome Bluetooth
+   proxy. Recommended adapters and setup steps: [docs/hardware.md](docs/hardware.md).
+2. **Install the integration** with HACS: three-dot menu → *Custom repositories* → add
+   `https://github.com/Michael-Civitillo/lionel-ha` as *Integration* → download → restart.
+3. **Power the track and switch the remote off.** The locomotive appears under
+   *Settings → Devices & services* as *Discovered: Lionel LionChief*. Click **Add**.
+4. **Drive.** Open the new device, move the **Speed** slider, press **Horn blast**, toggle the
+   **Headlight**. Every control is an entity you can put in a dashboard or automation.
+
+Something not working? See the [FAQ](#faq) and [docs/hardware.md](docs/hardware.md), then open an
+issue with the diagnostics download from the device page.
+
 ## Features
 
 | Entity | What it does |
@@ -235,11 +250,17 @@ numbered buttons that work and tell us in a compatibility report.
 **Can I use my ESP32 as the radio?** Yes. Flash it as an ESPHome Bluetooth proxy; the integration
 uses whichever adapter hears the train best and fails over between them.
 
-## Compatibility and protocol
+## Documentation
 
+- [docs/hardware.md](docs/hardware.md): radios, recommended USB adapters, VM passthrough, ESPHome
+  proxies and troubleshooting.
 - [docs/compatibility.md](docs/compatibility.md): locomotives tested by the community.
 - [docs/protocol.md](docs/protocol.md): the LionChief Bluetooth protocol as currently understood,
   and how to capture commands from newer engines.
+- [docs/architecture.md](docs/architecture.md): how the code is organised, the rules it follows
+  and step-by-step recipes for adding commands, entities, locomotive families, options and
+  services.
+- [AGENTS.md](AGENTS.md): the short rulebook for contributors and coding assistants.
 
 ## Contributing
 

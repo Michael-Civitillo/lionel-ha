@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Architecture guide with recipes (`docs/architecture.md`), contributor rulebook (`AGENTS.md`),
+  consistency tests and a coverage floor to keep the code base uniform as it grows.
+- Quick start section in the README.
+
 ## [0.1.0] - 2026-11-08
 
 ### Added

@@ -1,4 +1,8 @@
-"""Light entity: the headlight."""
+"""Light entity: the headlight.
+
+Modelled as a light (on/off only, no brightness) so it works with light scenes,
+voice assistants and "turn off all lights" automations.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +23,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the headlight."""
+    """Create the headlight entity."""
     async_add_entities([LionChiefHeadlight(entry.runtime_data.coordinator)])
 
 
@@ -37,7 +41,7 @@ class LionChiefHeadlight(LionChiefEntity, LightEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Return the last known state."""
+        """Return the last known state (None until the first command)."""
         return self.train.lights
 
     async def async_turn_on(self, **kwargs: Any) -> None:

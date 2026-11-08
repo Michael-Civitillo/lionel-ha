@@ -1,8 +1,38 @@
 """Asyncio client for a Lionel LionChief locomotive.
 
-The connection lifecycle follows the pattern used by Home Assistant's own BLE
-libraries (connect on demand, keep the connection while it is useful, release
-it after an idle period so other controllers can take over).
+This module has no Home Assistant dependencies. It is used by the integration
+(through ``coordinator.py`` and the entities) and by ``scripts/lionchief_cli.py``.
+
+How a command travels::
+
+    client.set_speed(12)
+      -> _send(frame)                 re-enables automatic connection management
+        -> _operation_lock            one write at a time
+          -> _send_locked(frame)      retried up to DEFAULT_ATTEMPTS times
+            -> _ensure_connected()    connects if needed, resets the idle timer
+            -> _write(frame)          bleak write_gatt_char
+      -> state updated optimistically, state callbacks fired
+
+Connection lifecycle (the pattern used by Home Assistant's own BLE libraries):
+
+* **Connect on demand.** The first command opens the connection, resolves the
+  characteristics, subscribes to status notifications and reads the Device
+  Information service once.
+* **Idle release.** ``idle_timeout`` seconds after the last command the link is
+  closed so the hand-held remote or the Lionel app can take over. The timer
+  never fires while the locomotive is moving, because a LionChief locomotive
+  stops as soon as its controller disappears.
+* **Always connected.** With ``always_connected=True`` the link is kept open and
+  re-established whenever the locomotive is seen again.
+* **Unexpected drops.** The state is marked stopped (the train stops by itself),
+  one reconnect is attempted, and the previous speed is re-sent only when
+  ``resume_speed`` is on.
+
+Adding a command: add the frame builder in ``protocol.py`` and the registry
+entry in ``commands.py``, then add one ``set_*`` method in the *Commands*
+section below that sends the frame, updates ``self._state`` and calls
+``self._fire_state_callbacks()``. See ``docs/architecture.md`` for the full
+recipe.
 """
 
 from __future__ import annotations
@@ -103,7 +133,29 @@ def _decode_string(data: bytes | bytearray) -> str | None:
 
 
 class LionChiefClient:
-    """Control one LionChief locomotive over BLE."""
+    """Control one LionChief locomotive over BLE.
+
+    Typical use::
+
+        client = LionChiefClient(ble_device, advertisement_data, idle_timeout=120)
+        unsubscribe = client.register_callback(lambda state: print(state.speed))
+        await client.set_speed(10)      # connects, writes, updates state
+        await client.stop()             # on shutdown
+
+    Internal flags (read them before touching connection code):
+
+    ``_expected_disconnect``
+        True while *we* are closing the link, so the bleak disconnect callback
+        does not treat it as a failure.
+    ``_user_disconnected``
+        Set by :meth:`disconnect` (the Disconnect button). Suspends automatic
+        reconnects until the next command.
+    ``_stopped``
+        Set by :meth:`stop`. The client can no longer be used.
+
+    Locks: ``_connect_lock`` guards connect/disconnect, ``_operation_lock``
+    serialises writes so frames never interleave.
+    """
 
     def __init__(
         self,
@@ -278,6 +330,11 @@ class LionChiefClient:
 
     # ------------------------------------------------------------------
     # Commands
+    #
+    # One method per command. Each one: build the frame with a helper from
+    # protocol.py, send it, record the new value in self._state (the
+    # locomotive rarely reports state, so this is optimistic) and fire the
+    # callbacks so entities update. Keep this pattern when adding commands.
     # ------------------------------------------------------------------
     async def set_speed(self, speed: int) -> None:
         """Set the speed (0 stops)."""
@@ -367,6 +424,9 @@ class LionChiefClient:
 
     # ------------------------------------------------------------------
     # Internals: sending
+    #
+    # _send -> _send_locked (retried) -> _ensure_connected + _write.
+    # Failures close the connection so the retry starts from a clean link.
     # ------------------------------------------------------------------
     async def _send(self, frame: bytes) -> None:
         # Any command re-enables automatic connection management.
@@ -516,6 +576,11 @@ class LionChiefClient:
 
     # ------------------------------------------------------------------
     # Internals: disconnecting
+    #
+    # The idle timer is (re)armed by every command. When it fires we release
+    # the locomotive, unless it is moving, in which case we re-arm and keep
+    # the link. _execute_disconnect is the single place that closes a
+    # connection; _disconnected handles bleak telling us the link dropped.
     # ------------------------------------------------------------------
     def _reset_disconnect_timer(self) -> None:
         self._cancel_disconnect_timer()
@@ -608,6 +673,10 @@ class LionChiefClient:
 
     # ------------------------------------------------------------------
     # Internals: reconnecting
+    #
+    # Only one reconnect task runs at a time. Attempts back off exponentially
+    # and stop as soon as the user disconnects, the client is stopped, or a
+    # connection exists.
     # ------------------------------------------------------------------
     def _schedule_reconnect(self, previous_speed: int, attempts: int) -> None:
         if self._reconnect_task is not None and not self._reconnect_task.done():
@@ -647,6 +716,10 @@ class LionChiefClient:
 
     # ------------------------------------------------------------------
     # Internals: notifications and callbacks
+    #
+    # Every notification frame is kept in a small ring buffer for diagnostics
+    # and handed to the frame callbacks. Known frames (see protocol.py) also
+    # update the state so entities follow what the locomotive reports.
     # ------------------------------------------------------------------
     def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
         raw = bytes(data)

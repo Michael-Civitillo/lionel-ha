@@ -1,4 +1,14 @@
-"""Button entities: stop, horn blast, announcements, disconnect."""
+"""Button entities: stop, horn blast, announcements, disconnect.
+
+Buttons are momentary actions. Fixed ones live in ``DESCRIPTIONS``; the numbered
+announcement buttons are created from the "announcement count" option because
+the number of phrases differs per locomotive.
+
+Adding a button: append a ``LionChiefButtonDescription`` with a ``press_fn``
+(it receives the client and the config entry, so it can read options), add the
+name to ``strings.json``/``translations/en.json``, the icon to ``icons.json`` and
+the entity to ``EXPECTED`` in ``tests/test_entities.py``.
+"""
 
 from __future__ import annotations
 
@@ -30,6 +40,7 @@ class LionChiefButtonDescription(ButtonEntityDescription):
 
 
 def _horn_blast(client: LionChiefClient, entry: LionChiefConfigEntry) -> Awaitable[None]:
+    """Sound the horn for the duration configured in the options."""
     duration = float(entry.options.get(CONF_HORN_PULSE_DURATION, DEFAULT_HORN_PULSE_DURATION))
     return client.horn_pulse(duration)
 
@@ -50,6 +61,7 @@ DESCRIPTIONS: tuple[LionChiefButtonDescription, ...] = (
         translation_key="announce_random",
         press_fn=lambda client, _entry: client.announce(0),
     ),
+    # Releases the locomotive so the hand-held remote or the app can take over.
     LionChiefButtonDescription(
         key="disconnect",
         translation_key="disconnect",
@@ -64,7 +76,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the button entities."""
+    """Create the fixed buttons plus one numbered announcement button per phrase."""
     data = entry.runtime_data
     entities: list[ButtonEntity] = [
         LionChiefButton(data.coordinator, description) for description in DESCRIPTIONS
@@ -97,13 +109,16 @@ class LionChiefButton(LionChiefEntity, ButtonEntity):
 
 
 class LionChiefAnnouncementButton(LionChiefEntity, ButtonEntity):
-    """Play a specific announcement; which phrase plays depends on the model."""
+    """Play a specific announcement; which phrase plays depends on the model.
+
+    Disabled by default: users enable the numbers their locomotive responds to.
+    """
 
     _attr_translation_key = "announcement"
     _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: LionChiefCoordinator, index: int) -> None:
-        """Initialise the entity."""
+        """Initialise the entity for announcement ``index`` (1-based)."""
         self._index = index
         self._attr_translation_placeholders = {"number": str(index)}
         super().__init__(coordinator, f"announcement_{index}")

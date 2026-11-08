@@ -1,4 +1,23 @@
-"""The Lionel LionChief integration."""
+"""The Lionel LionChief integration.
+
+Setup sequence for one locomotive (``async_setup_entry``):
+
+1. Look the Bluetooth address up in Home Assistant's Bluetooth stack. If no
+   adapter or proxy currently sees it, raise ``ConfigEntryNotReady`` so Home
+   Assistant retries later (track power is probably off).
+2. Create the ``LionChiefClient`` with the user's options and any Device
+   Information we stored on an earlier connection.
+3. Pick the capability ``Profile`` (which entities exist) from the options and
+   the stored identity.
+4. Create the ``LionChiefCoordinator``, store everything in ``entry.runtime_data``
+   and start the coordinator's subscriptions (client callbacks, advertisements,
+   unavailable tracking).
+5. Forward the entity platforms; each platform reads ``entry.runtime_data``.
+6. Make sure the client is stopped when Home Assistant shuts down.
+
+Nothing connects to the locomotive at setup unless "always connected" is on;
+the first command does. See ``docs/architecture.md`` for the full picture.
+"""
 
 from __future__ import annotations
 

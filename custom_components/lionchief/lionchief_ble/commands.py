@@ -1,8 +1,13 @@
 """Data-driven registry of LionChief commands.
 
 Every command the integration can send is declared here with the level of
-confidence we have in it. Experimental commands are offered to users only
-through explicit opt-in (disabled-by-default entities, raw command service).
+confidence we have in it and where the knowledge came from. Experimental
+commands are offered to users only through explicit opt-in (disabled-by-default
+entities, raw command service).
+
+The registry is informational: the bytes are built by ``protocol.py`` and sent
+by ``client.py``. It feeds diagnostics, the command line tool and the docs, and
+it is the place to record evidence when a command gets confirmed on hardware.
 """
 
 from __future__ import annotations
@@ -25,13 +30,19 @@ class Confidence(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class CommandSpec:
-    """Description of one command opcode."""
+    """Description of one command opcode.
+
+    ``source`` names the captures or projects the knowledge comes from, so a
+    future reader can judge it. Update it when a command is confirmed on a real
+    locomotive.
+    """
 
     key: str
     opcode: int
     description: str
     arguments: str
     confidence: Confidence
+    source: str = "Property404 and pedasmith captures of the LionChief app"
 
 
 OPCODE_SOUND_SETTINGS: Final = 0x44
@@ -95,6 +106,7 @@ COMMANDS: Final[tuple[CommandSpec, ...]] = (
         "Smoke unit on/off (guessed, never confirmed on hardware)",
         "<01 on | 00 off>",
         Confidence.EXPERIMENTAL,
+        source="guess from a third-party integration; no capture exists",
     ),
 )
 

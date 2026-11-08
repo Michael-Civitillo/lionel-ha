@@ -1,4 +1,14 @@
-"""Select entities: direction and sound pitches."""
+"""Select entities: direction and sound pitches.
+
+Direction is the one select every locomotive has. The pitch selects map the
+protocol's -2..+2 range onto words; they are disabled by default because pitch
+support has not been verified on every model.
+
+Adding a select: follow ``LionChiefPitchSelect`` (a description plus the value
+mapping), add ``name`` and ``state`` translations for every option to
+``strings.json``/``translations/en.json``, an icon to ``icons.json`` and the
+entity to ``EXPECTED`` in ``tests/test_entities.py``.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +22,7 @@ from .entity import LionChiefEntity
 from .lionchief_ble.models import Direction, SoundChannel
 from .models import LionChiefConfigEntry
 
+# Option keys are translated through strings.json ("entity.select.direction.state").
 DIRECTION_OPTIONS: dict[str, Direction] = {
     "forward": Direction.FORWARD,
     "reverse": Direction.REVERSE,
@@ -54,7 +65,7 @@ async def async_setup_entry(
     entry: LionChiefConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the select entities."""
+    """Create the direction select and, when supported, the pitch selects."""
     data = entry.runtime_data
     entities: list[SelectEntity] = [LionChiefDirectionSelect(data.coordinator)]
     if data.profile.supports_pitch:
@@ -66,7 +77,7 @@ async def async_setup_entry(
 
 
 class LionChiefDirectionSelect(LionChiefEntity, SelectEntity):
-    """Travel direction."""
+    """Travel direction (Forward / Reverse)."""
 
     _attr_assumed_state = True
     _attr_translation_key = "direction"
@@ -82,7 +93,7 @@ class LionChiefDirectionSelect(LionChiefEntity, SelectEntity):
         return "reverse" if self.train.direction == Direction.REVERSE else "forward"
 
     async def async_select_option(self, option: str) -> None:
-        """Change direction."""
+        """Change direction. The locomotive handles slowing down and reversing itself."""
         direction = DIRECTION_OPTIONS[option]
         await self.async_run_command(lambda: self.client.set_direction(direction))
 
@@ -105,7 +116,7 @@ class LionChiefPitchSelect(LionChiefEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """Return the last known pitch."""
+        """Return the last known pitch (None until the first change)."""
         pitch = self.train.sound_pitches.get(self._channel)
         return None if pitch is None else _PITCH_BY_VALUE.get(pitch)
 

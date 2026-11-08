@@ -1,4 +1,19 @@
-"""Base entity for the Lionel LionChief integration."""
+"""Base entity for the Lionel LionChief integration.
+
+Every entity inherits from ``LionChiefEntity``, which provides:
+
+* a stable unique id ``<bluetooth address>_<key>`` (never change existing keys,
+  it would orphan users' entities);
+* the translation key (defaults to the key) so names come from ``strings.json``;
+* the device registry entry shared by all entities of one locomotive, filled
+  with the model/firmware/serial read from the locomotive when available;
+* availability that follows the coordinator (advertising or connected);
+* ``async_run_command`` which runs a client call with a timeout and turns any
+  Bluetooth failure into a ``HomeAssistantError`` with a translated message.
+
+A new entity therefore only needs to read ``self.train`` for its state and call
+``await self.async_run_command(lambda: self.client.set_x(...))`` to act.
+"""
 
 from __future__ import annotations
 

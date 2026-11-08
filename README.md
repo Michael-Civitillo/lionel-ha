@@ -1,1 +1,220 @@
-# lionel-ha
+# Lionel LionChief for Home Assistant
+
+[![Tests](https://github.com/Michael-Civitillo/lionel-ha/actions/workflows/tests.yml/badge.svg)](https://github.com/Michael-Civitillo/lionel-ha/actions/workflows/tests.yml)
+[![Validate](https://github.com/Michael-Civitillo/lionel-ha/actions/workflows/validate.yml/badge.svg)](https://github.com/Michael-Civitillo/lionel-ha/actions/workflows/validate.yml)
+[![HACS](https://img.shields.io/badge/HACS-custom%20repository-41BDF5.svg)](https://hacs.xyz)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Drive your Lionel **LionChief** Bluetooth locomotives from Home Assistant: speed, direction,
+horn, bell, headlight, announcements and volumes as native entities, with automations,
+dashboards and voice assistants to go with them.
+
+The integration speaks the LionChief Bluetooth LE protocol through Home Assistant's own
+Bluetooth stack, so it works with **any radio Home Assistant supports**: a USB Bluetooth
+adapter on the Home Assistant host, or an [ESPHome Bluetooth proxy](https://esphome.io/projects/)
+such as an M5Stack ATOM Lite placed next to the layout. No custom firmware required.
+
+> **Status:** early release. First generation LionChief engines are the best understood;
+> LionChief Plus 2.0, the 2023+ "Bluetooth 5.0" sets and Legacy engines with Bluetooth are
+> expected to work for the core functions and have tooling built in to discover what else they
+> can do. Please file a [compatibility report](https://github.com/Michael-Civitillo/lionel-ha/issues/new?template=compatibility_report.yml)
+> for your engine.
+
+## Features
+
+| Entity | What it does |
+|---|---|
+| **Speed** (number, 0–31) | Throttle in the locomotive's own speed steps. 0 stops. |
+| **Direction** (select) | Forward / Reverse. |
+| **Stop** (button) | Sets speed 0. |
+| **Headlight** (light) | On/off. |
+| **Bell**, **Horn** (switch) | Hold the bell or horn on. |
+| **Horn blast** (button) | Sounds the horn for a configurable duration (default 1 s). |
+| **Random announcement** (button) | Plays one of the locomotive's phrases. |
+| **Announcement 1…6** (buttons, disabled by default) | Play a specific phrase. Enable the ones your engine responds to. |
+| **Master volume** (number, 0–7) and **Horn / Bell / Speech / Engine volume** (number, 0–15) | Sound levels (Configuration section). |
+| **Horn pitch**, **Bell pitch** (select, disabled by default) | Lowest … Highest. |
+| **Smoke** (switch, experimental, LionChief Plus 2.0 / Legacy profiles only) | Unverified command, disabled by default. |
+| **Disconnect** (button) | Releases the locomotive so the physical remote or the Lionel app can take over. |
+| **Connected** (binary sensor) | Whether Home Assistant currently holds the Bluetooth connection. |
+| **Signal strength**, **Last status frame** (sensors, disabled by default) | Diagnostics and protocol discovery. |
+
+Also included:
+
+- **Automatic discovery.** A powered locomotive shows up under *Settings → Devices & services*.
+- **Multiple locomotives**, each its own device.
+- **Services** `lionchief.horn`, `lionchief.announce` and `lionchief.send_command` (raw command
+  bytes for experimenting with newer engines).
+- **`lionchief_frame` events** for every status frame the locomotive sends, plus a diagnostics
+  download with the last 20 frames, so undocumented behaviour can be captured and shared.
+- **Device identity.** Model, firmware, hardware revision and serial number are read from the
+  locomotive and shown on its device page.
+- A standalone **command line tool** (`scripts/lionchief_cli.py`) that runs on a laptop,
+  including macOS, to test a locomotive without Home Assistant.
+
+## Hardware you need
+
+1. A LionChief / LionChief Plus 2.0 / Bluetooth-equipped Lionel locomotive on powered track.
+2. A Bluetooth radio reachable from Home Assistant, **one of**:
+   - a USB Bluetooth adapter on the Home Assistant machine (for VMs it must be passed through to
+     the VM), or
+   - an ESPHome Bluetooth proxy (for example an M5Stack ATOM Lite flashed from your browser).
+
+See [docs/hardware.md](docs/hardware.md) for recommended adapters, VM passthrough notes
+(Mac mini, Proxmox) and proxy setup.
+
+**Important:** a locomotive accepts one controller at a time. While Home Assistant is connected,
+the hand-held remote and the Lionel app cannot drive it. By default the integration releases the
+connection two minutes after the train stops, so the remote keeps working; press **Disconnect**
+to release it immediately, or turn on *Always stay connected* in the options for instant
+response at the cost of locking the remote out.
+
+## Installation
+
+### HACS (recommended)
+
+1. In HACS open the three-dot menu → **Custom repositories**.
+2. Add `https://github.com/Michael-Civitillo/lionel-ha` with category **Integration**.
+3. Search for **Lionel LionChief**, download it and restart Home Assistant.
+
+### Manual
+
+Copy `custom_components/lionchief` into your `config/custom_components/` folder and restart.
+
+## Setup
+
+1. Put the locomotive on powered track and **switch its remote off** (or close the Lionel app),
+   so the engine is available.
+2. Home Assistant shows *Discovered: Lionel LionChief* under *Settings → Devices & services*.
+   Click **Add**. If nothing is discovered, use **Add integration → Lionel LionChief** to pick the
+   engine from a list of locomotives currently in range.
+3. Open the device page: the default name is the advertised Bluetooth name (for example
+   `LC-0-1-0429-754D`); rename it to taste.
+
+### Options
+
+Device page → **Configure**:
+
+| Option | Default | Meaning |
+|---|---|---|
+| Release the connection after | 120 s | Idle time after the train stops before Home Assistant disconnects so the remote/app can take over. 0 keeps the connection until you press Disconnect. The connection is never released while the train is moving. |
+| Always stay connected | off | Hold the connection permanently for instant response (locks out the remote). |
+| Horn blast duration | 1 s | Length of the Horn blast button. |
+| Locomotive type | Automatic | Pick LionChief / LionChief Plus 2.0 / Legacy to enable the matching features; Automatic uses what the engine reports. |
+| Number of announcement buttons | 6 | How many numbered announcement buttons exist. |
+| Resume speed after an unexpected disconnect | off | A locomotive stops when its controller disappears. With this on, the last speed is sent again once reconnected. |
+
+## Services
+
+```yaml
+# Sound the horn for two seconds
+service: lionchief.horn
+target:
+  device_id: <your locomotive>
+data:
+  duration: 2
+
+# Play announcement 3 (0 = random)
+service: lionchief.announce
+target:
+  device_id: <your locomotive>
+data:
+  index: 3
+
+# Send a raw command: header and checksum are added for you (this example tries smoke on)
+service: lionchief.send_command
+target:
+  device_id: <your locomotive>
+data:
+  command: "52"
+  data: "01"
+```
+
+## Example automation
+
+Turn on the transformer through a smart plug, wait for the engine to appear, then run it:
+
+```yaml
+alias: Evening train
+trigger:
+  - platform: time
+    at: "18:00:00"
+action:
+  - service: switch.turn_on
+    target:
+      entity_id: switch.train_transformer
+  - wait_template: "{{ not is_state('number.thomas_speed', 'unavailable') }}"
+    timeout: "00:02:00"
+  - service: light.turn_on
+    target:
+      entity_id: light.thomas_headlight
+  - service: lionchief.horn
+    target:
+      entity_id: number.thomas_speed
+    data:
+      duration: 1.5
+  - service: number.set_value
+    target:
+      entity_id: number.thomas_speed
+    data:
+      value: 8
+```
+
+## Command line tool
+
+For bench testing without Home Assistant (works on Linux, macOS and Windows):
+
+```bash
+pip install bleak bleak-retry-connector
+python scripts/lionchief_cli.py scan
+python scripts/lionchief_cli.py drive LC-0-1-0429-754D     # interactive throttle
+python scripts/lionchief_cli.py info  LC-0-1-0429-754D     # GATT table + identity
+python scripts/lionchief_cli.py --dump frames.log monitor LC-0-1-0429-754D
+```
+
+## FAQ
+
+**The locomotive shows as unavailable.** It is not advertising: track power is off, it is out of
+range, or another controller (the remote or the Lionel app) is connected to it. Switch the remote
+off and it reappears within a minute or so.
+
+**My remote stopped working.** Home Assistant is connected. Press **Disconnect**, wait for the
+idle release, or turn off *Always stay connected*.
+
+**The train stopped by itself.** LionChief engines stop when their controller disconnects. Check
+the Home Assistant log for "Unexpectedly disconnected": usually range or interference. Move the
+adapter or proxy closer to the track; see [docs/hardware.md](docs/hardware.md).
+
+**Announcement 3 does nothing.** The phrases and their count depend on the model. Enable only the
+numbered buttons that work and tell us in a compatibility report.
+
+**Can I use my ESP32 as the radio?** Yes. Flash it as an ESPHome Bluetooth proxy; the integration
+uses whichever adapter hears the train best and fails over between them.
+
+## Compatibility and protocol
+
+- [docs/compatibility.md](docs/compatibility.md): locomotives tested by the community.
+- [docs/protocol.md](docs/protocol.md): the LionChief Bluetooth protocol as currently understood,
+  and how to capture commands from newer engines.
+
+## Development
+
+```bash
+scripts/setup      # virtualenv with Home Assistant and the test tooling
+scripts/lint       # ruff, mypy, pytest
+scripts/develop    # local Home Assistant instance with the integration loaded
+```
+
+The protocol implementation lives in `custom_components/lionchief/lionchief_ble/` and has no
+Home Assistant dependencies, so it can be reused by other projects.
+
+## Credits
+
+The protocol knowledge comes from the open source community:
+[Property404/lionchief-controller](https://github.com/Property404/lionchief-controller) (MIT),
+[pedasmith/BluetoothDeviceController](https://github.com/pedasmith/BluetoothDeviceController),
+[thetestgame/pyLionChief](https://github.com/thetestgame/pyLionChief) (MIT),
+[jasper-186/lionchief](https://github.com/jasper-186/lionchief) (Apache-2.0) and
+[iamjoshk/lionel_controller](https://github.com/iamjoshk/lionel_controller).
+This project is an independent, clean-room implementation and is not affiliated with Lionel LLC.
+LionChief is a trademark of Lionel LLC.

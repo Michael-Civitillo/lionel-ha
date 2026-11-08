@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work with your locomotive
+labels: ["bug"]
+body:
+  - type: input
+    id: locomotive
+    attributes:
+      label: Locomotive
+      description: Set or engine name and Lionel item number, e.g. "Thomas & Friends LionChief set 2523010"
+    validations:
+      required: true
+  - type: dropdown
+    id: family
+    attributes:
+      label: Locomotive family
+      options:
+        - LionChief (original Bluetooth)
+        - LionChief Plus 2.0
+        - LionChief "Bluetooth 5.0" set (2023 or newer)
+        - Legacy / Vision Line with Bluetooth
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: identity
+    attributes:
+      label: Model number and firmware shown on the device page
+      description: Found under Settings > Devices & services > Lionel LionChief > your locomotive
+  - type: dropdown
+    id: radio
+    attributes:
+      label: Bluetooth radio
+      options:
+        - USB adapter on the Home Assistant host (which one?)
+        - ESPHome Bluetooth proxy
+        - Other
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Attach the file from the device page's three-dot menu > Download diagnostics. It contains the last status frames.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug log
+      description: Enable debug logging for the integration (device page > Enable debug logging), reproduce, disable it and paste the relevant lines.
+      render: text

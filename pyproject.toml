@@ -1,0 +1,65 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["custom_components/lionchief"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["custom_components", "tests", "scripts"]
+exclude = [".venv", "config"]
+
+[tool.ruff.lint]
+select = [
+  "A", "ASYNC", "B", "C4", "D", "E", "F", "I", "ICN", "ISC", "N", "PIE", "PL",
+  "RUF", "SIM", "T20", "UP", "W",
+]
+ignore = [
+  "D203", "D213", "D407", "D406",
+  "PLR0913", "PLR2004", "PLR0912", "PLR0915", "PLR0911",
+  "ISC001",
+  "RUF012",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "PLR", "RUF012", "ASYNC"]
+"scripts/**" = ["T20", "D"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+combine-as-imports = true
+known-first-party = ["custom_components", "tests"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.mypy]
+python_version = "3.13"
+packages = ["custom_components.lionchief"]
+ignore_missing_imports = true
+warn_unused_ignores = false
+show_error_codes = true
+follow_imports = "silent"
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_return_any = false
+strict_equality = true
+
+[[tool.mypy.overrides]]
+module = "custom_components.lionchief.lionchief_ble.*"
+strict = true

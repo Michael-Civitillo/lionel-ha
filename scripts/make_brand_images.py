@@ -50,13 +50,20 @@ def draw_icon(size: int) -> Image.Image:
 
 
 def main() -> None:
-    out = Path(__file__).resolve().parent.parent / "brand"
+    root = Path(__file__).resolve().parent.parent
+    # Repository level assets (for HACS and a future home-assistant/brands pull request).
+    out = root / "brand"
     out.mkdir(exist_ok=True)
     draw_icon(256).save(out / "icon.png")
     draw_icon(512).save(out / "icon@2x.png")
     draw_icon(256).save(out / "logo.png")
     draw_icon(512).save(out / "logo@2x.png")
-    print(f"wrote brand images to {out}")
+    # Local brand images picked up by Home Assistant 2026.3 and newer.
+    local = root / "custom_components" / "lionchief" / "brand"
+    local.mkdir(exist_ok=True)
+    draw_icon(256).save(local / "icon.png")
+    draw_icon(512).save(local / "icon@2x.png")
+    print(f"wrote brand images to {out} and {local}")
 
 
 if __name__ == "__main__":

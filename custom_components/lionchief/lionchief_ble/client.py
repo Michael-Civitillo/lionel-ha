@@ -590,9 +590,10 @@ class LionChiefClient:
         self._client = None
         self._command_char = None
         self._status_char = None
-        # A LionChief locomotive stops when its controller disappears.
+        # A LionChief locomotive stops (and silences the horn) when its controller disappears.
         self._state.speed = 0
-        self._state.horn = False if self._state.horn else self._state.horn
+        if self._state.horn:
+            self._state.horn = False
         self._set_connected(False, force_callbacks=True)
         if self._stopped or self._user_disconnected:
             return

@@ -49,6 +49,8 @@ Also included:
   download with the last 20 frames, so undocumented behaviour can be captured and shared.
 - **Device identity.** Model, firmware, hardware revision and serial number are read from the
   locomotive and shown on its device page.
+- Ships its own brand icon (shown by Home Assistant 2026.3 and newer without a brands-repository
+  entry).
 - A standalone **command line tool** (`scripts/lionchief_cli.py`) that runs on a laptop,
   including macOS, to test a locomotive without Home Assistant.
 

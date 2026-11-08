@@ -1,0 +1,210 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a LionChief locomotive",
+        "description": "Put the locomotive on powered track and switch its remote off so it is available, then pick it from the list.",
+        "data": {
+          "address": "Locomotive"
+        },
+        "data_description": {
+          "address": "Locomotives currently seen by your Bluetooth adapters."
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "LionChief locomotive found",
+        "description": "Do you want to add {name} ({address}) to Home Assistant?"
+      }
+    },
+    "abort": {
+      "already_configured": "This locomotive is already configured.",
+      "already_in_progress": "Setup is already in progress for this locomotive.",
+      "no_devices_found": "No LionChief locomotive was found. Make sure track power is on and the remote is switched off.",
+      "not_supported": "This Bluetooth device is not a LionChief locomotive."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "LionChief options",
+        "data": {
+          "idle_timeout": "Release the connection after (seconds)",
+          "always_connected": "Always stay connected",
+          "horn_pulse_duration": "Horn blast duration (seconds)",
+          "locomotive_type": "Locomotive type",
+          "announcement_count": "Number of announcement buttons",
+          "resume_speed": "Resume speed after an unexpected disconnect"
+        },
+        "data_description": {
+          "idle_timeout": "How long the locomotive may sit stopped before Home Assistant releases it so the remote or app can take over. 0 keeps the connection until you press Disconnect.",
+          "always_connected": "Keep the Bluetooth connection open at all times for instant response. The physical remote cannot control the locomotive while Home Assistant is connected.",
+          "horn_pulse_duration": "How long the Horn blast button sounds the horn.",
+          "locomotive_type": "Pick your locomotive family to enable the matching features. Automatic uses the information read from the locomotive.",
+          "announcement_count": "How many numbered announcement buttons to create. They are disabled by default; enable the ones your locomotive responds to.",
+          "resume_speed": "If the connection drops while running, send the last speed again once reconnected. Off by default for safety."
+        }
+      }
+    }
+  },
+  "selector": {
+    "locomotive_type": {
+      "options": {
+        "auto": "Automatic",
+        "lionchief": "LionChief",
+        "lionchief_plus_2": "LionChief Plus 2.0",
+        "legacy_bluetooth": "Legacy with Bluetooth"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "button": {
+      "stop": {
+        "name": "Stop"
+      },
+      "horn_blast": {
+        "name": "Horn blast"
+      },
+      "announce_random": {
+        "name": "Random announcement"
+      },
+      "announcement": {
+        "name": "Announcement {number}"
+      },
+      "disconnect": {
+        "name": "Disconnect"
+      }
+    },
+    "light": {
+      "headlight": {
+        "name": "Headlight"
+      }
+    },
+    "number": {
+      "speed": {
+        "name": "Speed"
+      },
+      "master_volume": {
+        "name": "Master volume"
+      },
+      "horn_volume": {
+        "name": "Horn volume"
+      },
+      "bell_volume": {
+        "name": "Bell volume"
+      },
+      "speech_volume": {
+        "name": "Speech volume"
+      },
+      "engine_volume": {
+        "name": "Engine volume"
+      }
+    },
+    "select": {
+      "direction": {
+        "name": "Direction",
+        "state": {
+          "forward": "Forward",
+          "reverse": "Reverse"
+        }
+      },
+      "horn_pitch": {
+        "name": "Horn pitch",
+        "state": {
+          "lowest": "Lowest",
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "highest": "Highest"
+        }
+      },
+      "bell_pitch": {
+        "name": "Bell pitch",
+        "state": {
+          "lowest": "Lowest",
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "highest": "Highest"
+        }
+      }
+    },
+    "sensor": {
+      "signal_strength": {
+        "name": "Signal strength"
+      },
+      "last_frame": {
+        "name": "Last status frame"
+      }
+    },
+    "switch": {
+      "bell": {
+        "name": "Bell"
+      },
+      "horn": {
+        "name": "Horn"
+      },
+      "smoke": {
+        "name": "Smoke (experimental)"
+      }
+    }
+  },
+  "services": {
+    "horn": {
+      "name": "Sound horn",
+      "description": "Sounds the horn or whistle for a number of seconds.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long to sound the horn, in seconds."
+        }
+      }
+    },
+    "announce": {
+      "name": "Play announcement",
+      "description": "Plays one of the locomotive's announcements.",
+      "fields": {
+        "index": {
+          "name": "Announcement",
+          "description": "0 plays a random announcement, 1 to 8 play a specific phrase (which phrase depends on the locomotive)."
+        }
+      }
+    },
+    "send_command": {
+      "name": "Send raw command",
+      "description": "Sends an arbitrary LionChief command. Use this to try commands that are not exposed as entities yet; the header and checksum are added for you.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "The command byte in hex, for example 52."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Argument bytes in hex, for example 01 or 01 0E FE."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "LionChief locomotive {address} is not seen by any Bluetooth adapter. Make sure track power is on and the remote is switched off."
+    },
+    "command_failed": {
+      "message": "Could not send the command to {name}: {error}"
+    },
+    "command_timeout": {
+      "message": "Timed out sending the command to {name}."
+    },
+    "no_target": {
+      "message": "No LionChief locomotive matched the selected target."
+    },
+    "invalid_hex": {
+      "message": "Invalid hex bytes: {error}"
+    }
+  }
+}

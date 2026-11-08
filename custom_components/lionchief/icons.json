@@ -1,0 +1,99 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "default": "mdi:bluetooth-off",
+        "state": {
+          "on": "mdi:bluetooth-connect"
+        }
+      }
+    },
+    "button": {
+      "stop": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "horn_blast": {
+        "default": "mdi:bullhorn-variant"
+      },
+      "announce_random": {
+        "default": "mdi:account-voice"
+      },
+      "announcement": {
+        "default": "mdi:message-text"
+      },
+      "disconnect": {
+        "default": "mdi:bluetooth-off"
+      }
+    },
+    "light": {
+      "headlight": {
+        "default": "mdi:car-light-high"
+      }
+    },
+    "number": {
+      "speed": {
+        "default": "mdi:speedometer"
+      },
+      "master_volume": {
+        "default": "mdi:volume-high"
+      },
+      "horn_volume": {
+        "default": "mdi:bullhorn-variant-outline"
+      },
+      "bell_volume": {
+        "default": "mdi:bell-outline"
+      },
+      "speech_volume": {
+        "default": "mdi:account-voice"
+      },
+      "engine_volume": {
+        "default": "mdi:engine-outline"
+      }
+    },
+    "select": {
+      "direction": {
+        "default": "mdi:swap-horizontal",
+        "state": {
+          "forward": "mdi:arrow-right-bold",
+          "reverse": "mdi:arrow-left-bold"
+        }
+      },
+      "horn_pitch": {
+        "default": "mdi:music-note"
+      },
+      "bell_pitch": {
+        "default": "mdi:music-note"
+      }
+    },
+    "sensor": {
+      "last_frame": {
+        "default": "mdi:code-braces"
+      }
+    },
+    "switch": {
+      "bell": {
+        "default": "mdi:bell-ring",
+        "state": {
+          "off": "mdi:bell-off"
+        }
+      },
+      "horn": {
+        "default": "mdi:bullhorn"
+      },
+      "smoke": {
+        "default": "mdi:weather-fog"
+      }
+    }
+  },
+  "services": {
+    "horn": {
+      "service": "mdi:bullhorn"
+    },
+    "announce": {
+      "service": "mdi:account-voice"
+    },
+    "send_command": {
+      "service": "mdi:code-tags"
+    }
+  }
+}

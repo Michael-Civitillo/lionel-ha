@@ -1,0 +1,8 @@
+# Configuration for the local development instance started with scripts/develop.
+default_config:
+
+logger:
+  default: info
+  logs:
+    custom_components.lionchief: debug
+    homeassistant.components.bluetooth: debug

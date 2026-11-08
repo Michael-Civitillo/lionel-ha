@@ -1,0 +1,114 @@
+"""Data-driven registry of LionChief commands.
+
+Every command the integration can send is declared here with the level of
+confidence we have in it. Experimental commands are offered to users only
+through explicit opt-in (disabled-by-default entities, raw command service).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
+
+
+class Confidence(StrEnum):
+    """How sure we are that a command does what we think."""
+
+    # Seen in several independent captures and implementations.
+    CONFIRMED = "confirmed"
+    # Documented by one source and consistent with captures.
+    LIKELY = "likely"
+    # Guessed or undecoded; off by default.
+    EXPERIMENTAL = "experimental"
+
+
+@dataclass(frozen=True, slots=True)
+class CommandSpec:
+    """Description of one command opcode."""
+
+    key: str
+    opcode: int
+    description: str
+    arguments: str
+    confidence: Confidence
+
+
+OPCODE_SOUND_SETTINGS: Final = 0x44
+OPCODE_SPEED: Final = 0x45
+OPCODE_DIRECTION: Final = 0x46
+OPCODE_BELL: Final = 0x47
+OPCODE_HORN: Final = 0x48
+OPCODE_DISCONNECT: Final = 0x4B
+OPCODE_MASTER_VOLUME: Final = 0x4C
+OPCODE_ANNOUNCE: Final = 0x4D
+OPCODE_LIGHTS: Final = 0x51
+OPCODE_SMOKE: Final = 0x52
+
+COMMANDS: Final[tuple[CommandSpec, ...]] = (
+    CommandSpec(
+        "sound_settings",
+        OPCODE_SOUND_SETTINGS,
+        "Per-channel volume and optional pitch",
+        "<channel 1-4> <volume 0-15> [<pitch -2..2>]",
+        Confidence.CONFIRMED,
+    ),
+    CommandSpec("speed", OPCODE_SPEED, "Set speed", "<speed 0-31>", Confidence.CONFIRMED),
+    CommandSpec(
+        "direction",
+        OPCODE_DIRECTION,
+        "Set direction",
+        "<01 forward | 02 reverse>",
+        Confidence.CONFIRMED,
+    ),
+    CommandSpec("bell", OPCODE_BELL, "Bell on/off", "<01 on | 00 off>", Confidence.CONFIRMED),
+    CommandSpec(
+        "horn", OPCODE_HORN, "Horn/whistle on/off", "<01 on | 00 off>", Confidence.CONFIRMED
+    ),
+    CommandSpec(
+        "disconnect",
+        OPCODE_DISCONNECT,
+        "Tell the locomotive the controller is leaving",
+        "00 00",
+        Confidence.CONFIRMED,
+    ),
+    CommandSpec(
+        "master_volume",
+        OPCODE_MASTER_VOLUME,
+        "Master volume",
+        "<volume 0-7>",
+        Confidence.CONFIRMED,
+    ),
+    CommandSpec(
+        "announce",
+        OPCODE_ANNOUNCE,
+        "Play an announcement (0 = random, 1..n = model specific phrase)",
+        "<index 0-8> 00",
+        Confidence.CONFIRMED,
+    ),
+    CommandSpec(
+        "lights", OPCODE_LIGHTS, "Headlight on/off", "<01 on | 00 off>", Confidence.CONFIRMED
+    ),
+    CommandSpec(
+        "smoke",
+        OPCODE_SMOKE,
+        "Smoke unit on/off (guessed, never confirmed on hardware)",
+        "<01 on | 00 off>",
+        Confidence.EXPERIMENTAL,
+    ),
+)
+
+COMMANDS_BY_KEY: Final[dict[str, CommandSpec]] = {spec.key: spec for spec in COMMANDS}
+COMMANDS_BY_OPCODE: Final[dict[int, CommandSpec]] = {spec.opcode: spec for spec in COMMANDS}
+
+# Opcodes seen in packet captures of the official app that nobody has decoded
+# yet. They are listed so the raw command tooling can label them.
+OBSERVED_UNDECODED_OPCODES: Final[dict[int, str]] = {
+    0x03: "query, answered with 00 83 ...",
+    0x04: "query with one argument, answered with 00 84 ...",
+    0x20: "unknown, answered with 00 A0 ...",
+    0x22: "unknown, answered with 00 A2 ...",
+    0x23: "unknown, answered with 00 A3 ... (may report speed)",
+    0x61: "unknown, locomotive disconnected afterwards",
+    0x63: "speed change that triggers a status notification",
+}

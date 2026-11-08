@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local Home Assistant instance started with scripts/develop
+config/*
+!config/configuration.yaml
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

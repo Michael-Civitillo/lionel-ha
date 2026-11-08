@@ -1,0 +1,37 @@
+name: Compatibility report
+description: Tell us which locomotive you tested and what worked
+labels: ["compatibility"]
+body:
+  - type: input
+    id: locomotive
+    attributes:
+      label: Locomotive
+      description: Set or engine name and Lionel item number
+    validations:
+      required: true
+  - type: input
+    id: identity
+    attributes:
+      label: Model number and firmware shown on the device page
+  - type: input
+    id: name
+    attributes:
+      label: Advertised Bluetooth name
+      description: Shown as the default device name, e.g. LC-0-1-0429-754D
+  - type: checkboxes
+    id: works
+    attributes:
+      label: Features that work
+      options:
+        - label: Speed and direction
+        - label: Horn and bell
+        - label: Headlight
+        - label: Announcements (which numbers?)
+        - label: Volumes
+        - label: Pitch
+        - label: Smoke (experimental)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that behaved differently, plus raw frames from the Last status frame sensor or diagnostics if you have them.

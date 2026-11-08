@@ -104,6 +104,9 @@ Device page → **Configure**:
 | Number of announcement buttons | 6 | How many numbered announcement buttons exist. |
 | Resume speed after an unexpected disconnect | off | A locomotive stops when its controller disappears. With this on, the last speed is sent again once reconnected. |
 
+Saving options reloads the integration, which releases the Bluetooth connection, so change them
+while the train is stopped (a moving locomotive stops when its controller disconnects).
+
 ## Services
 
 ```yaml

@@ -102,8 +102,9 @@ def test_services_yaml_matches_translations() -> None:
     assert strings == translations
     assert set(services) == {"horn", "announce", "send_command"} == set(strings["services"])
     for name, service in services.items():
-        assert service["target"]["device"]["integration"] == DOMAIN
-        assert service["target"]["entity"]["integration"] == DOMAIN
+        # hassfest only allows entity filters on targets; devices and areas still
+        # resolve through the entities they contain.
+        assert service["target"] == {"entity": {"integration": DOMAIN}}
         described = strings["services"][name]
         assert described["name"] and described["description"]
         assert set(service.get("fields", {})) == set(described.get("fields", {}))

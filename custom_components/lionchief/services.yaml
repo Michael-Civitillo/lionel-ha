@@ -2,8 +2,6 @@ horn:
   target:
     entity:
       integration: lionchief
-    device:
-      integration: lionchief
   fields:
     duration:
       default: 1
@@ -19,8 +17,6 @@ announce:
   target:
     entity:
       integration: lionchief
-    device:
-      integration: lionchief
   fields:
     index:
       default: 0
@@ -34,8 +30,6 @@ announce:
 send_command:
   target:
     entity:
-      integration: lionchief
-    device:
       integration: lionchief
   fields:
     command:

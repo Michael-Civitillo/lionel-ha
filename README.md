@@ -5,20 +5,31 @@
 [![HACS](https://img.shields.io/badge/HACS-custom%20repository-41BDF5.svg)](https://hacs.xyz)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Drive your Lionel **LionChief** Bluetooth locomotives from Home Assistant: speed, direction,
-horn, bell, headlight, announcements and volumes as native entities, with automations,
-dashboards and voice assistants to go with them.
+Every December a Lionel train circles our Christmas tree, and every evening somebody has to go
+find the remote. I built this integration so the train is just another part of the decorations:
+when the tree lights come on at dusk the train starts rolling, the whistle blows at bedtime, and
+everything shuts down together with the rest of the house.
 
-The integration speaks the LionChief Bluetooth LE protocol through Home Assistant's own
-Bluetooth stack, so it works with **any radio Home Assistant supports**: a USB Bluetooth
-adapter on the Home Assistant host, or an [ESPHome Bluetooth proxy](https://esphome.io/projects/)
-such as an M5Stack ATOM Lite placed next to the layout. No custom firmware required.
+It turns Lionel **LionChief** Bluetooth locomotives into native Home Assistant devices: speed,
+direction, horn, bell, headlight, announcements and volumes become entities you can use in
+automations, dashboards and voice assistants. It speaks the LionChief Bluetooth LE protocol
+through Home Assistant's own Bluetooth stack, so it works with **any radio Home Assistant
+supports**: a USB Bluetooth adapter on the Home Assistant host, or an
+[ESPHome Bluetooth proxy](https://esphome.io/projects/) such as an M5Stack ATOM Lite placed next
+to the layout. No custom firmware required.
 
-> **Status:** early release. First generation LionChief engines are the best understood;
-> LionChief Plus 2.0, the 2023+ "Bluetooth 5.0" sets and Legacy engines with Bluetooth are
-> expected to work for the core functions and have tooling built in to discover what else they
-> can do. Please file a [compatibility report](https://github.com/Michael-Civitillo/lionel-ha/issues/new?template=compatibility_report.yml)
-> for your engine.
+The project is fully open source (MIT). If you run Lionel trains too, I would love to see what
+you build with it, and I need your help to support more locomotives: LionChief Plus 2.0, the
+newer "Bluetooth 5.0" sets and Legacy engines with Bluetooth all speak dialects of the same
+protocol that nobody has completely mapped yet. Feedback, issues and pull requests are very
+welcome; see [Contributing](#contributing).
+
+> **Status:** early release. The protocol comes from community captures of first generation
+> LionChief engines; my own test engine is a 2025 Thomas & Friends set. LionChief Plus 2.0, the
+> 2023+ "Bluetooth 5.0" sets and Legacy engines with Bluetooth are expected to work for the core
+> functions and have tooling built in to discover what else they can do. Please file a
+> [compatibility report](https://github.com/Michael-Civitillo/lionel-ha/issues/new?template=compatibility_report.yml)
+> for your engine, whether it works or not.
 
 ## Features
 
@@ -135,15 +146,17 @@ data:
   data: "01"
 ```
 
-## Example automation
+## Example automations
 
-Turn on the transformer through a smart plug, wait for the engine to appear, then run it:
+**Run with the Christmas lights.** The transformer sits on a smart plug. When the tree lights come
+on, power the track, wait for the engine to appear, then roll:
 
 ```yaml
-alias: Evening train
+alias: Train runs with the tree
 trigger:
-  - platform: time
-    at: "18:00:00"
+  - platform: state
+    entity_id: switch.christmas_tree_lights
+    to: "on"
 action:
   - service: switch.turn_on
     target:
@@ -164,6 +177,32 @@ action:
     data:
       value: 8
 ```
+
+**Bedtime.** When the decorations go off, stop the train first, say goodnight, then cut power:
+
+```yaml
+alias: Train stops with the decorations
+trigger:
+  - platform: state
+    entity_id: switch.christmas_tree_lights
+    to: "off"
+action:
+  - service: button.press
+    target:
+      entity_id: button.thomas_stop
+  - service: lionchief.announce
+    target:
+      entity_id: number.thomas_speed
+  - delay: "00:00:10"
+  - service: switch.turn_off
+    target:
+      entity_id: switch.train_transformer
+```
+
+Other ideas: a motion sensor that starts the train when the kids walk into the room, a doorbell
+that blows the whistle, a bedtime scene that dims the room and slows the train, or a voice
+command for "all aboard". If you build something fun, open an issue or a pull request and share
+it; the best ones will end up in the documentation.
 
 ## Command line tool
 
@@ -202,7 +241,13 @@ uses whichever adapter hears the train best and fails over between them.
 - [docs/protocol.md](docs/protocol.md): the LionChief Bluetooth protocol as currently understood,
   and how to capture commands from newer engines.
 
-## Development
+## Contributing
+
+Contributions of every kind are welcome: locomotive test reports, protocol captures, bug
+reports, documentation, translations, automations and code. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to set up a development environment and how to add
+support for a locomotive family. The quickest way to help is to
+[report which features work on your engine](https://github.com/Michael-Civitillo/lionel-ha/issues/new?template=compatibility_report.yml).
 
 ```bash
 scripts/setup      # virtualenv with Home Assistant and the test tooling

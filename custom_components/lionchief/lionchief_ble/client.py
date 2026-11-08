@@ -573,8 +573,12 @@ class LionChiefClient:
                     _LOGGER.debug("%s: Error disconnecting: %s", self.name, err)
             self._set_connected(False)
 
-    def _disconnected(self, _client: BleakClientWithServiceCache) -> None:
+    def _disconnected(self, client: BleakClientWithServiceCache) -> None:
         """Handle the bleak disconnect callback."""
+        if client is not self._client:
+            # A connection we already gave up on (replaced, released or stale).
+            _LOGGER.debug("%s: Disconnect callback for a superseded connection", self.name)
+            return
         if self._expected_disconnect:
             _LOGGER.debug("%s: Disconnected", self.name)
             return

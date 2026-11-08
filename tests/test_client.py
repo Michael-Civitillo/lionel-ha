@@ -216,6 +216,22 @@ async def test_unexpected_disconnect_while_stopped_on_demand(connector: FakeConn
     assert not client.is_connected
 
 
+async def test_stale_disconnect_callback_is_ignored(
+    connector: FakeConnector, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A late callback from a replaced connection must not disturb the current one."""
+    client = make_client(idle_timeout=None)
+    await client.set_speed(6)
+    old_bleak_client = connector.client
+    await client.disconnect()
+    await client.set_speed(6)
+    assert len(connector.clients) == 2
+    old_bleak_client.simulate_disconnect()
+    assert client.is_connected
+    assert client.state.speed == 6
+    assert "Unexpectedly" not in caplog.text
+
+
 async def test_always_connected_reconnects_with_backoff(connector: FakeConnector) -> None:
     client = make_client(idle_timeout=None, always_connected=True)
     await client.connect()

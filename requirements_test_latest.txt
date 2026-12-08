@@ -1,0 +1,18 @@
+# Newest Home Assistant release the tests run against in CI. Since 2026.11
+# Home Assistant publishes its own test package, pytest-homeassistant.
+# Run pytest with "-p no:respx": respx imports httpx before Home Assistant can
+# set it up, which these releases refuse.
+homeassistant==2026.12.1
+pytest-homeassistant==2026.12.1
+# Requirements of Home Assistant's bluetooth and usb integrations in this
+# release (from their manifest.json files); the tests load both.
+bleak==3.0.2
+bleak-retry-connector==4.7.1
+bluetooth-adapters==2.4.0
+bluetooth-auto-recovery==1.6.4
+bluetooth-data-tools==1.29.24
+dbus-fast==5.2.0
+habluetooth==7.2.1
+aiousbwatcher==1.1.2
+serialx==1.15.1
+pytest-cov>=6.0

@@ -1,0 +1,18 @@
+# Oldest Home Assistant release this integration supports ("homeassistant" in
+# hacs.json). CI runs the tests against it; bump both together.
+homeassistant==2025.8.3
+pytest-homeassistant-custom-component==0.13.272
+# Requirements of Home Assistant's bluetooth and usb integrations in this
+# release (from their manifest.json files); the tests load both.
+bleak==1.0.1
+bleak-retry-connector==4.0.2
+bluetooth-adapters==2.0.0
+bluetooth-auto-recovery==1.5.2
+bluetooth-data-tools==1.28.2
+dbus-fast==2.44.3
+habluetooth==4.0.2
+aiousbwatcher==1.1.1
+pyserial==3.5
+# aiodns in this release does not work with pycares 5.
+pycares<5
+pytest-cov>=6.0

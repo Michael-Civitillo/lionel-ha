@@ -13,24 +13,45 @@ jobs:
     name: Lint and type check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
+          cache-dependency-path: requirements_test.txt
       - run: python -m pip install -r requirements_test.txt
       - run: ruff check custom_components tests scripts
       - run: ruff format --check custom_components tests scripts
       - run: mypy
 
   tests:
-    name: Pytest
+    name: Pytest (Home Assistant ${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest release the integration supports (hacs.json).
+          - homeassistant: "2025.8"
+            python: "3.13"
+            requirements: requirements_test_min.txt
+            pytest-args: ""
+          # The release the development environment uses; enforces the coverage floor.
+          - homeassistant: "2026.2"
+            python: "3.13"
+            requirements: requirements_test.txt
+            pytest-args: "--cov --cov-report=term-missing"
+          # The newest release; see requirements_test_latest.txt for "-p no:respx".
+          - homeassistant: "2026.12"
+            python: "3.14"
+            requirements: requirements_test_latest.txt
+            pytest-args: "-p no:respx"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
           cache: pip
-      - run: python -m pip install -r requirements_test.txt
-      - run: python -m pytest tests --cov --cov-report=term-missing
+          cache-dependency-path: ${{ matrix.requirements }}
+      - run: python -m pip install -r ${{ matrix.requirements }}
+      - run: python -m pytest tests ${{ matrix.pytest-args }}

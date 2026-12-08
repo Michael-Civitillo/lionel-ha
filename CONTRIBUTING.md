@@ -44,6 +44,11 @@ scripts/develop     # starts a local Home Assistant with the integration loaded
 Tests use a fake Bluetooth layer (`tests/fake_ble.py`), so no locomotive or adapter is needed to
 run them. Please add tests for new behaviour and keep `scripts/lint` green.
 
+CI also runs the tests against the oldest Home Assistant release the integration supports and
+the newest one. To do the same locally, create a second virtual environment and install
+`requirements_test_min.txt` (Python 3.13) or `requirements_test_latest.txt` (Python 3.14; run
+`pytest -p no:respx`, see the comment in that file).
+
 ## Adding support for a locomotive family
 
 1. Put protocol facts in `custom_components/lionchief/lionchief_ble/commands.py` with the right

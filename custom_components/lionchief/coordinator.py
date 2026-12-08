@@ -42,8 +42,8 @@ from .const import (
     EVENT_FRAME,
 )
 from .lionchief_ble.client import LionChiefClient
-from .lionchief_ble.models import DeviceIdentity, StatusUpdate, TrainState, UnknownFrame
-from .lionchief_ble.protocol import frame_to_hex
+from .lionchief_ble.models import DeviceIdentity, TrainState
+from .lionchief_ble.protocol import ParsedFrame, frame_to_hex
 from .profiles import Profile
 
 if TYPE_CHECKING:
@@ -149,7 +149,7 @@ class LionChiefCoordinator(DataUpdateCoordinator[TrainState]):
         self.async_set_updated_data(self.client.state)
 
     @callback
-    def _handle_frame(self, raw: bytes, parsed: StatusUpdate | UnknownFrame) -> None:
+    def _handle_frame(self, raw: bytes, parsed: ParsedFrame) -> None:
         device = dr.async_get(self.hass).async_get_device(
             connections={(dr.CONNECTION_BLUETOOTH, self.address)}
         )
@@ -158,7 +158,7 @@ class LionChiefCoordinator(DataUpdateCoordinator[TrainState]):
             ATTR_DEVICE_ID: device.id if device else None,
             ATTR_FRAME: frame_to_hex(raw),
             ATTR_OPCODE: raw[1] if len(raw) > 1 else None,
-            ATTR_PARSED: parsed.as_dict() if isinstance(parsed, StatusUpdate) else None,
+            ATTR_PARSED: parsed.as_dict(),
         }
         self.hass.bus.async_fire(EVENT_FRAME, data)
 

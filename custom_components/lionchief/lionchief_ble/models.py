@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, fields
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 from typing import Any
 
 from .const import LOCAL_NAME_PREFIX
@@ -23,6 +23,26 @@ class SoundChannel(IntEnum):
     BELL = 0x02
     SPEECH = 0x03
     ENGINE = 0x04
+
+
+class WriteMode(StrEnum):
+    """How commands are written to the locomotive's command characteristic.
+
+    ``AUTO`` waits for the locomotive to acknowledge every write when the
+    characteristic supports it (most reliable). ``WITHOUT_RESPONSE`` does not
+    wait (fastest, errors go unnoticed). ``WITH_RESPONSE`` always waits.
+    """
+
+    AUTO = "auto"
+    WITH_RESPONSE = "with_response"
+    WITHOUT_RESPONSE = "without_response"
+
+    @property
+    def response(self) -> bool | None:
+        """Return the ``response`` argument for bleak's ``write_gatt_char``."""
+        if self is WriteMode.AUTO:
+            return None
+        return self is WriteMode.WITH_RESPONSE
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +127,26 @@ class StatusUpdate:
 
 
 @dataclass(frozen=True, slots=True)
+class SoundSettings:
+    """A decoded sound settings answer (``00 84 ...``).
+
+    Holds the volume (0-15) and pitch (-2..2) the locomotive reports for one
+    sound channel, or for all four when every channel was asked for.
+    """
+
+    volumes: dict[SoundChannel, int]
+    pitches: dict[SoundChannel, int]
+    raw: bytes
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON friendly representation."""
+        return {
+            "volumes": {channel.name.lower(): value for channel, value in self.volumes.items()},
+            "pitches": {channel.name.lower(): value for channel, value in self.pitches.items()},
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class UnknownFrame:
     """A notification we cannot decode yet."""
 
@@ -117,16 +157,21 @@ class UnknownFrame:
         """Return the opcode byte of the frame, if present."""
         return self.raw[1] if len(self.raw) >= 2 else None
 
+    def as_dict(self) -> None:
+        """Return None: there is nothing decoded to show."""
+        return None
+
 
 @dataclass(slots=True)
 class TrainState:
     """Last known (mostly optimistic) state of a locomotive.
 
-    The locomotive rarely reports its state, so most fields simply remember the
-    last command we sent. ``None`` means "never set since start-up". Status
-    notifications (``StatusUpdate``) overwrite speed, direction, lights and bell
-    when they arrive. One instance lives in the client and is shared with the
-    coordinator and entities; only the client mutates it.
+    The locomotive only reports its state when asked, so most fields remember
+    the last command we sent. ``None`` means "not known yet". After connecting
+    the client can ask for the status (direction, headlight, bell) and the
+    sound settings (volumes, pitches) and fill them in from the answers. One
+    instance lives in the client and is shared with the coordinator and
+    entities; only the client mutates it.
     """
 
     speed: int = 0

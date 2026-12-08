@@ -215,7 +215,9 @@ async def test_pitch_select_and_disabled_entities(
     state = hass.states.get(last_frame)
     assert state.state == "00 81 02 0C 02 03 0C 0D"
     assert state.attributes["decoded"]["speed"] == 12
-    assert hass.states.get(eid(hass, "number", "speed")).state == "12.0"
+    # The reported speed is shown above but never taken over (see docs/protocol.md).
+    assert hass.states.get(eid(hass, "number", "speed")).state == "0.0"
+    assert hass.states.get(eid(hass, "select", "direction")).state == "reverse"
     assert hass.states.get(eid(hass, "select", "direction")).state == "reverse"
     assert hass.states.get(eid(hass, "light", "headlight")).state == STATE_ON
     assert hass.states.get(eid(hass, "switch", "bell")).state == STATE_OFF

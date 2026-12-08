@@ -23,8 +23,22 @@ advertising while connected. **It stops moving when its controller disconnects.*
 checksum = (256 - (opcode + sum(arguments))) mod 256
 ```
 
-Example: speed 16 → `00 45 10 AB`. Locomotives have been observed to accept frames with a wrong
-checksum, but the integration always sends the value the official app sends.
+Example: speed 16 → `00 45 10 AB`.
+
+The checksum formula comes from the original reverse engineering work. No public capture of the
+official app shows the checksum byte, and locomotives have been observed to accept frames with a
+wrong one, so two other conventions exist in community projects. The client library sends the
+standard form by default and can be switched (`ChecksumMode`) for a locomotive that turns out to
+be stricter:
+
+| Mode | Last byte | Speed 16 | Used by |
+|---|---|---|---|
+| `standard` (default) | `(256 - sum) mod 256` | `00 45 10 AB` | Property404 and most projects |
+| `ones_complement` | `(255 - sum) mod 256` | `00 45 10 AA` | pedasmith's Windows implementation |
+| `none` | no checksum byte | `00 45 10` | iamjoshk's ESPHome reference |
+
+Commands are written with a response when the characteristic supports it (the default of the
+Bluetooth library). `WriteMode` forces writes with or without a response.
 
 ## Commands
 
@@ -40,22 +54,59 @@ checksum, but the integration always sends the value the official app sends.
 | `44` | `SS VV [PP]` | Volume (and optional pitch) per channel. `SS`: 01 horn, 02 bell, 03 speech, 04 engine. `VV` 0–15. `PP` −2…+2 as a signed byte | confirmed (ranges partly) |
 | `4B` | `00 00` | Controller is leaving | confirmed |
 | `52` | `01` / `00` | Smoke on / off | **experimental** (one source, never verified) |
+| `01` | none | Ask for the status (speed, direction, headlight, bell) | likely (capture notes) |
+| `04` | `SS` | Ask for volume and pitch of channel `SS`; `00` asks for all four | likely (capture notes) |
 
-Opcodes seen in captures of the official app but not decoded: `03`, `04 xx`, `20 xx`, `22 xx`,
-`23`, `61`, `63 xx`. They are answered on the status characteristic with the opcode OR `0x80`
-(`83`, `84`, `A0`, `A2`, `A3`).
+## Questions and answers
 
-## Status notifications
-
-The only decoded frame is the status report:
+The locomotive does not report anything by itself. It answers questions, and the opcodes follow
+a pattern:
 
 ```
-00 81 02 <speed> <direction 01/02> 03 0C <flags>
-flags: bit 2 (0x04) headlight on, bit 1 (0x02) bell on
+set      = question | 0x40      44 sets the sound settings that 04 asks for
+answer   = question | 0x80      04 is answered with 84, on the status characteristic
 ```
 
-Everything else is surfaced raw through the **Last status frame** sensor, the `lionchief_frame`
-event and the diagnostics download.
+Answers carry no checksum. Two of them are decoded:
+
+```
+question  00 01 FF
+answer    00 81 02 <speed> <direction 01/02> <03|04> 0C <flags>
+          flags: bit 2 (0x04) headlight on, bit 1 (0x02) bell on
+
+question  00 04 <channel> <checksum>
+answer    00 84 <channel> <volume> <pitch>               one channel
+          00 84 00 <volume> <pitch> x 4                  all channels: horn, bell, speech, engine
+          example: 00 84 00 0E FE 02 00 02 01 06 00      horn 14/-2, bell 2/0, speech 2/1, engine 6/0
+```
+
+With `sync_state` the client sends both questions after connecting, so direction, headlight,
+bell, volumes and pitches show what the locomotive remembers instead of "unknown". Two rules
+keep this safe:
+
+- An answer never overrides a value that was commanded after the question was sent.
+- The reported speed is kept for reference but never taken over. It is not established whether
+  it is the commanded or the measured speed, and the client must never believe a stopped
+  locomotive is moving (it would then keep the connection for ever).
+
+Everything else that arrives is surfaced raw through the **Last status frame** sensor, the
+`lionchief_frame` event and the diagnostics download.
+
+## Opcodes that are not decoded
+
+Seen in capture notes of the official app. `lionchief.send_command` and the command line tool can
+send them for research.
+
+| Opcode | What is known |
+|---|---|
+| `03` | Question, answered with `00 83 94 04 00 01` |
+| `1F` | Question, answered with `00 9F 00 00 13 00` |
+| `20 NN` | Reads 16 bytes of the locomotive's memory (block `NN`), answered with `A0` |
+| `22`, `62` | Answered with `00 A2 ...` |
+| `23` | Question, answered with `00 A3 ...` (may report the speed) |
+| `61` | Unknown; the locomotive disconnected afterwards |
+| `63 xx` | Sets a signed speed (reverse for small values), answered with `00 A3 ...` |
+| `60` | **Not sent by the tools.** By the pattern above it is the write counterpart of `20`: it would change the locomotive's stored configuration |
 
 ## Discovering commands on newer locomotives
 

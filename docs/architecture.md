@@ -33,9 +33,9 @@ A test (`tests/test_consistency.py`) fails if the protocol layer ever imports Ho
 |---|---|---|
 | `lionchief_ble/const.py` | UUIDs, value ranges, defaults | a range or UUID changes |
 | `lionchief_ble/commands.py` | **Registry of commands** (opcode, arguments, confidence level) | adding or confirming a command |
-| `lionchief_ble/protocol.py` | Builds frames (`speed_frame`, …), checksum, parses status notifications, hex helpers | adding a command or decoding a new frame |
+| `lionchief_ble/protocol.py` | Builds frames (`speed_frame`, …) and questions, checksum conventions, parses the answers, hex helpers | adding a command or decoding a new frame |
 | `lionchief_ble/models.py` | `TrainState`, `DeviceIdentity`, `StatusUpdate`, enums | the locomotive gains a new piece of state |
-| `lionchief_ble/client.py` | `LionChiefClient`: connect on demand, locks, idle release, reconnect, notifications, identity read, one `set_*` method per command | adding a command, changing connection behaviour |
+| `lionchief_ble/client.py` | `LionChiefClient`: connect on demand, locks, idle release, reconnect, state queries, notifications, identity read, one `set_*` method per command | adding a command, changing connection behaviour |
 | `lionchief_ble/exceptions.py` | error types | rarely |
 | `__init__.py` | `async_setup_entry`/`async_unload_entry`: wires client, coordinator and platforms | setup/teardown changes |
 | `const.py` | domain, option keys and defaults, service and event names | adding an option, service or event |
@@ -72,8 +72,9 @@ A test (`tests/test_consistency.py`) fails if the protocol layer ever imports Ho
 
 ```
 service call → entity method → LionChiefEntity.async_run_command(lambda: client.set_speed(12))
-  → client._send(frame) → _operation_lock → _ensure_connected() → write_gatt_char
-  → client updates TrainState optimistically → fires state callbacks
+  → client._send(frame, then=commit) → _operation_lock → _run_locked (up to 3 tries)
+      → _ensure_connected() → _write → write_gatt_char
+  → client._commit(speed=12) updates TrainState optimistically → fires state callbacks
   → coordinator.async_set_updated_data(state) → every entity writes its new state
 ```
 
@@ -82,10 +83,15 @@ message, so entity code never needs try/except.
 
 ### Status (locomotive → Home Assistant)
 
-Notifications on the status characteristic go to `client._notification_handler`, which stores
-the raw frame, decodes known frames with `protocol.parse_notification`, updates `TrainState`
-(speed, direction, lights, bell) and fires both state and frame callbacks. The coordinator turns
-every frame into a `lionchief_frame` event for automations and protocol discovery.
+The locomotive only reports its state when asked. With `sync_state` the client asks after
+connecting (`query_state`: status and sound settings). The answers arrive as notifications on the
+status characteristic and go to `client._notification_handler`, which stores the raw frame,
+decodes known frames with `protocol.parse_notification`, copies them into `TrainState`
+(`_adopt_status`: direction, lights, bell; `_adopt_sound_settings`: volumes, pitches) and fires
+both state and frame callbacks. Two rules apply: an answer never overrides a value that was
+commanded after the question was sent (`_is_news`), and the reported speed is never taken over,
+because a wrong "moving" would keep the connection open for ever. The coordinator turns every
+frame into a `lionchief_frame` event for automations and protocol discovery.
 
 ### Availability
 
@@ -99,19 +105,26 @@ we hold a connection (a connected locomotive does not advertise). Entities inher
 
 | Situation | Behaviour |
 |---|---|
-| First command | connect, resolve characteristics, subscribe to notifications, read Device Information once |
-| Command while connected | reuse connection, reset the idle timer |
+| First command | connect, resolve characteristics, subscribe to notifications, send the command. State queries and the Device Information read follow in a background task (`_post_connect`) |
+| Command while connected | reuse connection; the idle timer restarts when the command is done |
 | Idle timer fires, train stopped | send the disconnect notice `4B 00 00`, close the link (remote/app can take over) |
 | Idle timer fires, train moving | stay connected, re-arm the timer (**a released locomotive stops**) |
 | `always_connected` option | never idle out, reconnect whenever the locomotive is seen |
 | User presses Disconnect | close and suspend automatic reconnects until the next command |
-| Unexpected drop while moving | state speed → 0 (the train stops itself), one reconnect attempt, optionally resend the speed (`resume_speed`) |
-| Write fails | close the connection, retry up to 3 times on a fresh connection (`retry_bluetooth_connection_error`) |
+| The link ends, for any reason | state: speed 0, horn off, not connected (`_mark_released`); the train stops by itself |
+| Unexpected drop while moving | one reconnect attempt, optionally resend the speed (`resume_speed`) unless a speed was commanded meanwhile |
+| Write fails, link still up | retry on the **same** link, up to 3 tries. Closing it would stop a moving train |
+| Write fails, link gone or silent | clean up, reconnect, retry |
+| Locomotive not reachable | fail after one connection attempt; `establish_connection` has already retried |
 | Unload / Home Assistant stop | `client.stop()` sends the disconnect notice and closes |
 
-Three flags drive this: `_expected_disconnect` (we closed it on purpose), `_user_disconnected`
-(Disconnect button; suspends reconnects) and `_stopped` (client is dead). Two locks: `_connect_lock`
-guards connect/disconnect, `_operation_lock` serialises writes.
+Two flags drive this: `_user_disconnected` (Disconnect button; suspends reconnects) and `_stopped`
+(client is dead). A connection is only closed in `_teardown`, which clears `self._client` *before*
+closing the link, so the disconnect callback recognises an unexpected drop by
+`client is self._client`. Two locks, always taken in this order: `_operation_lock` (one GATT
+operation at a time: commands, queries, identity reads, idle release) and then `_connect_lock`
+(opening and closing connections). Teardown runs in its own shielded task, so a caller that gives
+up (a timeout) cannot leave a link half closed.
 
 ## Rules that must not be broken
 
@@ -122,8 +135,9 @@ guards connect/disconnect, `_operation_lock` serialises writes.
    and gated by a profile. Only mark a command `CONFIRMED` with evidence from a real locomotive.
 4. **Every entity has a translation and an icon**, every service has a description, every option
    has a label and a help text. Tested.
-5. **Optimistic state.** The locomotive rarely reports state; entities show the last command and
-   set `assumed_state = True`. Status frames override it when they arrive.
+5. **Optimistic state.** The locomotive only reports state when asked; entities show the last
+   command and set `assumed_state = True`. Answers fill in what the locomotive remembers, but
+   never override a newer command and never the speed.
 6. **The Bluetooth address is the unique id** of the config entry and the prefix of every entity
    unique id (`<address>_<key>`). Never change existing keys; it would orphan users' entities.
 7. **Options reload the entry** (`OptionsFlowWithReload`), which releases the connection. Document
@@ -143,7 +157,9 @@ guards connect/disconnect, `_operation_lock` serialises writes.
    `_ranged`/`_byte` and returns `build_frame(opcode, *args)`.
 3. `lionchief_ble/models.py`: add a field to `TrainState` if the locomotive remembers the value.
 4. `lionchief_ble/client.py`: add `async def set_<name>(...)` in the *Commands* section that calls
-   `self._send(<name>_frame(...))`, updates `self._state`, then `self._fire_state_callbacks()`.
+   `await self._send(<name>_frame(...), then=lambda: self._commit(<field>=<value>))`. Do not
+   write to `self._state` yourself: `_commit` records the value, does the bookkeeping that keeps
+   a late answer from overriding it, and fires the state callbacks.
 5. Expose it: an entity (next recipe) and/or a service (recipe below).
 6. Tests: byte example in `tests/test_protocol.py` (`test_frames`), client call in
    `tests/test_client.py::test_all_commands_encode_expected_frames`.
@@ -205,7 +221,10 @@ guards connect/disconnect, `_operation_lock` serialises writes.
    the CLI `--dump` option) and note what the locomotive was doing.
 2. `lionchief_ble/protocol.py` `parse_notification`: return a new dataclass (add it to
    `models.py`) when the opcode matches.
-3. `lionchief_ble/client.py` `_notification_handler`: copy the decoded values into `TrainState`.
+3. `lionchief_ble/client.py`: add an `_adopt_<name>` method next to `_adopt_status` that copies
+   the decoded values into `TrainState` (check `_is_news` per field so a newer command wins) and
+   call it from `_notification_handler`. If the frame answers a question, send the question with
+   `self._send(frame, expect=<answer opcode>)`.
 4. Tests in `tests/test_protocol.py` with the captured bytes; `docs/protocol.md`.
 
 ## Testing
@@ -214,7 +233,9 @@ guards connect/disconnect, `_operation_lock` serialises writes.
 - No hardware is needed. `tests/fake_ble.py` provides `FakeConnector` (stands in for
   `establish_connection`) and `FakeBleakClient` (records writes, simulates notifications and
   disconnects). The `connector` fixture patches it in; `connector.client.writes` holds the frames
-  that would have reached the locomotive.
+  that would have reached the locomotive. Both fakes have switches for the things that go wrong
+  with real radios (failing or hanging connects, writes, reads and disconnects, links that drop);
+  use them to test the failure path of any connection change.
 - `tests/bluetooth.py` holds helpers copied from Home Assistant core to inject advertisements.
 - `tests/test_consistency.py` enforces the rules above (translations, icons, HA-free protocol
   layer, version numbers). If it fails, fix the inconsistency; do not weaken the test.

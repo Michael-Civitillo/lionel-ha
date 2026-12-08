@@ -36,6 +36,7 @@ from lionchief_ble import (
     Direction,
     LionChiefClient,
     SoundChannel,
+    SoundSettings,
     StatusUpdate,
     frame_to_hex,
     parse_hex_bytes,
@@ -113,7 +114,8 @@ class Session:
     def _on_frame(self, raw: bytes, parsed: object) -> None:
         stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
         text = frame_to_hex(raw)
-        decoded = f"  -> {parsed.as_dict()}" if isinstance(parsed, StatusUpdate) else ""
+        details = parsed.as_dict() if isinstance(parsed, StatusUpdate | SoundSettings) else None
+        decoded = f"  -> {details}" if details else ""
         print(f"[{stamp}] RX {text}{decoded}")
         if self.dump is not None:
             self.dump.write(f"{stamp} RX {text}\n")
@@ -129,6 +131,8 @@ async def with_session(args: argparse.Namespace, action) -> None:  # type: ignor
     session = Session(device, dump)
     try:
         await session.client.connect()
+        # The identity is read in the background once the connection is up.
+        await session.client.wait_until_synced()
         identity = session.client.identity
         if identity and not identity.is_empty:
             print(f"Connected to {session.client.name}: {identity}")

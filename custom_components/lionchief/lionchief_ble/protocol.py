@@ -5,8 +5,17 @@ Wire format::
     00 <opcode> <arguments...> <checksum>
 
 where ``checksum = (256 - sum(opcode + arguments)) mod 256``. Locomotives have
-been observed to accept frames with wrong checksums, but we always send the
-value captured from the official app.
+been observed to accept frames with wrong checksums, and nobody has published
+a capture of the official app that shows the checksum byte, so the formula is
+the one used by the original reverse engineering work. Two other conventions
+exist in community projects (see :class:`ChecksumMode`); the client can be
+switched to them for locomotives that turn out to be stricter.
+
+Opcodes appear to come in pairs: a *set* command has bit ``0x40`` set
+(``0x44`` set sound settings, ``0x45`` set speed, ...), the same opcode without
+that bit is a *query* (``0x04`` ask for sound settings), and the locomotive
+answers a query on the status characteristic with bit ``0x80`` set (``0x84``).
+Only the queries listed in ``commands.py`` are used; see ``docs/protocol.md``.
 
 Every command has a small ``*_frame`` builder below. Builders validate their
 arguments (``_ranged``/``_byte``) and never touch Bluetooth; the client sends
@@ -20,6 +29,7 @@ a ``set_<name>`` method to ``client.py``.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from enum import StrEnum
 
 from .commands import (
     OPCODE_ANNOUNCE,
@@ -29,9 +39,12 @@ from .commands import (
     OPCODE_HORN,
     OPCODE_LIGHTS,
     OPCODE_MASTER_VOLUME,
+    OPCODE_QUERY_SOUND_SETTINGS,
+    OPCODE_QUERY_STATUS,
     OPCODE_SMOKE,
     OPCODE_SOUND_SETTINGS,
     OPCODE_SPEED,
+    RESPONSE_FLAG,
 )
 from .const import (
     ANNOUNCEMENT_MAX,
@@ -47,18 +60,57 @@ from .const import (
     SPEED_MAX,
     SPEED_MIN,
 )
-from .models import Direction, SoundChannel, StatusUpdate, UnknownFrame
+from .models import Direction, SoundChannel, SoundSettings, StatusUpdate, UnknownFrame
 
-STATUS_OPCODE = 0x81
+# Opcodes of the answers we understand (query opcode with the response bit set).
+STATUS_OPCODE = OPCODE_QUERY_STATUS | RESPONSE_FLAG  # 0x81
+SOUND_SETTINGS_OPCODE = OPCODE_QUERY_SOUND_SETTINGS | RESPONSE_FLAG  # 0x84
+
 STATUS_SUBTYPE = 0x02
 STATUS_FLAG_BELL = 0x02
 STATUS_FLAG_LIGHTS = 0x04
 STATUS_MIN_LENGTH = 8
+# In a sound settings query or answer, channel 0 means "all four channels".
+ALL_SOUND_CHANNELS = 0x00
+
+ParsedFrame = StatusUpdate | SoundSettings | UnknownFrame
+
+
+class ChecksumMode(StrEnum):
+    """How the trailing checksum byte of a command is produced.
+
+    ``STANDARD`` is what this integration sends by default. The other modes
+    exist because community implementations disagree and no capture of the
+    official app settles the question; they are compatibility switches for
+    locomotives that ignore commands in the standard mode.
+    """
+
+    # (256 - sum) mod 256: original reverse engineering work.
+    STANDARD = "standard"
+    # (255 - sum) mod 256: used by one Windows implementation.
+    ONES_COMPLEMENT = "ones_complement"
+    # No checksum byte at all: used by one ESPHome implementation.
+    NONE = "none"
 
 
 def checksum(payload: Iterable[int]) -> int:
-    """Return the checksum byte for ``opcode + arguments``."""
+    """Return the standard checksum byte for ``opcode + arguments``."""
     return (-sum(payload)) & 0xFF
+
+
+def ones_complement_checksum(payload: Iterable[int]) -> int:
+    """Return the alternative checksum byte (``0xFF - sum``)."""
+    return (0xFF - sum(payload)) & 0xFF
+
+
+def apply_checksum_mode(frame: bytes, mode: ChecksumMode) -> bytes:
+    """Convert a frame built with the standard checksum to another convention."""
+    if mode is ChecksumMode.STANDARD:
+        return frame
+    body = frame[:-1]
+    if mode is ChecksumMode.NONE:
+        return body
+    return bytes([*body, ones_complement_checksum(body[1:])])
 
 
 def _byte(name: str, value: int) -> int:
@@ -83,8 +135,13 @@ def signed_byte(value: int) -> int:
     return value & 0xFF
 
 
+def from_signed_byte(value: int) -> int:
+    """Decode a two's complement byte into a signed integer."""
+    return value - 0x100 if value > 0x7F else value
+
+
 def build_frame(opcode: int, *arguments: int) -> bytes:
-    """Build a complete frame including header and checksum."""
+    """Build a complete frame including header and standard checksum."""
     payload = bytes([_byte("opcode", opcode), *(_byte("argument", arg) for arg in arguments)])
     return bytes([FRAME_HEADER, *payload, checksum(payload)])
 
@@ -166,32 +223,74 @@ def disconnect_frame() -> bytes:
     return build_frame(OPCODE_DISCONNECT, 0x00, 0x00)
 
 
-def parse_notification(data: bytes | bytearray) -> StatusUpdate | UnknownFrame:
+def status_query_frame() -> bytes:
+    """Ask for speed, direction, headlight and bell; answered with a status frame."""
+    return build_frame(OPCODE_QUERY_STATUS)
+
+
+def sound_settings_query_frame(channel: SoundChannel | int | None = None) -> bytes:
+    """Ask for volume and pitch of one sound channel, or of all four when omitted."""
+    selector = ALL_SOUND_CHANNELS if channel is None else SoundChannel(channel).value
+    return build_frame(OPCODE_QUERY_SOUND_SETTINGS, selector)
+
+
+def parse_notification(data: bytes | bytearray) -> ParsedFrame:
     """Decode a notification received on the status characteristic.
 
-    Only the status report ``00 81 02 <speed> <direction> 03 0C <flags>`` is
-    understood today. Anything else is returned as :class:`UnknownFrame` so it
-    can be logged, shown in diagnostics and decoded by the community later.
-    To decode a new frame type, add a dataclass in ``models.py``, return it from
-    here when the opcode matches, and copy its values into ``TrainState`` in
+    Two answers are understood today:
+
+    * the status report ``00 81 02 <speed> <direction> 03 0C <flags>``;
+    * the sound settings ``00 84 <channel> <volume> <pitch>`` (one channel) or
+      ``00 84 00`` followed by four volume/pitch pairs (all channels).
+
+    Anything else is returned as :class:`UnknownFrame` so it can be logged,
+    shown in diagnostics and decoded by the community later. To decode a new
+    frame type, add a dataclass in ``models.py``, return it from here when the
+    opcode matches, and copy its values into ``TrainState`` in
     ``client._notification_handler``.
     """
     raw = bytes(data)
-    if (
-        len(raw) >= STATUS_MIN_LENGTH
-        and raw[0] == FRAME_HEADER
-        and raw[1] == STATUS_OPCODE
-        and raw[2] == STATUS_SUBTYPE
-    ):
-        flags = raw[7]
-        return StatusUpdate(
-            speed=min(raw[3], SPEED_MAX),
-            direction=Direction.REVERSE if raw[4] == Direction.REVERSE else Direction.FORWARD,
-            lights=bool(flags & STATUS_FLAG_LIGHTS),
-            bell=bool(flags & STATUS_FLAG_BELL),
-            raw=raw,
-        )
+    if len(raw) >= 2 and raw[0] == FRAME_HEADER:
+        if raw[1] == STATUS_OPCODE and (status := _parse_status(raw)) is not None:
+            return status
+        if raw[1] == SOUND_SETTINGS_OPCODE and (settings := _parse_sound_settings(raw)) is not None:
+            return settings
     return UnknownFrame(raw=raw)
+
+
+def _parse_status(raw: bytes) -> StatusUpdate | None:
+    if len(raw) < STATUS_MIN_LENGTH or raw[2] != STATUS_SUBTYPE:
+        return None
+    flags = raw[7]
+    return StatusUpdate(
+        speed=min(raw[3], SPEED_MAX),
+        direction=Direction.REVERSE if raw[4] == Direction.REVERSE else Direction.FORWARD,
+        lights=bool(flags & STATUS_FLAG_LIGHTS),
+        bell=bool(flags & STATUS_FLAG_BELL),
+        raw=raw,
+    )
+
+
+def _parse_sound_settings(raw: bytes) -> SoundSettings | None:
+    if len(raw) < 3:
+        return None
+    selector = raw[2]
+    values = raw[3:]
+    if selector == ALL_SOUND_CHANNELS:
+        channels = list(SoundChannel)
+    elif selector in {channel.value for channel in SoundChannel}:
+        channels = [SoundChannel(selector)]
+    else:
+        return None
+    if len(values) < 2 * len(channels):
+        return None
+    return SoundSettings(
+        volumes={channel: values[2 * i] for i, channel in enumerate(channels)},
+        pitches={
+            channel: from_signed_byte(values[2 * i + 1]) for i, channel in enumerate(channels)
+        },
+        raw=raw,
+    )
 
 
 def frame_to_hex(data: bytes | bytearray) -> str:

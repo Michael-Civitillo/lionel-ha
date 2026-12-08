@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.lionchief.const import (
     CONF_HORN_PULSE_DURATION,
@@ -19,6 +18,7 @@ from custom_components.lionchief.const import (
 )
 from tests import ADDRESS, LIONCHIEF_SERVICE_UUIDS, NAME
 from tests.bluetooth import inject_bluetooth_service_info_bleak, make_service_info
+from tests.common import MockConfigEntry
 from tests.fake_ble import FakeConnector
 
 

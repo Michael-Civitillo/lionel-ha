@@ -66,18 +66,6 @@ STATUS_ANSWER = DEFAULT_ANSWERS[0x01]
 SOUND_ANSWER = DEFAULT_ANSWERS[0x04]
 
 
-@pytest.fixture(autouse=True)
-def fast_timers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Shrink the waits so the tests run in milliseconds."""
-    monkeypatch.setattr(client_module, "RECONNECT_DELAY", 0.01)
-    monkeypatch.setattr(client_module, "RECONNECT_MAX_DELAY", 0.02)
-    monkeypatch.setattr(client_module, "RETRY_BACKOFF", 0.001)
-    monkeypatch.setattr(client_module, "CONNECT_REQUEST_BACKOFF", 0.05)
-    monkeypatch.setattr(client_module, "CONNECT_REQUEST_MAX_BACKOFF", 0.2)
-    monkeypatch.setattr(client_module, "TEARDOWN_STEP_TIMEOUT", 0.2)
-    monkeypatch.setattr(client_module, "STOP_TIMEOUT", 0.5)
-
-
 @pytest.fixture
 async def make_client() -> AsyncGenerator[ClientFactory]:
     """Return a factory for clients; every client is stopped after the test."""
@@ -469,14 +457,22 @@ async def test_unexpected_disconnect_marks_stopped_and_resumes_speed(
 ) -> None:
     client = make_client(resume_speed=True)
     await client.set_speed(7)
+    # The state callbacks must already know that the train will move again
+    # (Home Assistant holds back a reload until then).
+    seen_by_callback: list[tuple[int, bool]] = []
+    client.register_callback(
+        lambda state: seen_by_callback.append((state.speed, client.resume_pending))
+    )
     connector.client.simulate_disconnect()
 
     assert "Unexpectedly disconnected while moving" in caplog.text
+    assert seen_by_callback[0] == (0, True)
     assert client.state.speed == 0
     assert client.state.connected is False
     assert not client.is_connected
 
     await wait_for(lambda: client.state.speed == 7)
+    assert not client.resume_pending
     assert len(connector.clients) == 2
     assert client.is_connected
     assert connector.client.writes == [speed_frame(7)]
@@ -533,8 +529,10 @@ async def test_resume_is_forgotten_when_reconnecting_fails(
     await client.set_speed(7)
     connector.failures.append(BleakNotFoundError("gone"))
     connector.client.simulate_disconnect()
+    assert client.resume_pending
     await wait_for(lambda: connector.calls == 2)
     await asyncio.sleep(0.05)
+    assert not client.resume_pending
 
     await client.set_lights(True)
     await asyncio.sleep(0.05)

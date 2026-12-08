@@ -390,6 +390,14 @@ class LionChiefClient:
         return self._user_disconnected
 
     @property
+    def resume_pending(self) -> bool:
+        """Return True while a speed waits to be re-sent after a dropped link.
+
+        The train is not moving then, but it will be once the link is back.
+        """
+        return self._pending_resume_speed is not None
+
+    @property
     def frames(self) -> tuple[bytes, ...]:
         """Return the most recent raw notification frames."""
         return tuple(self._frames)
@@ -1060,11 +1068,14 @@ class LionChiefClient:
         self._client = None
         self._command_char = None
         self._status_char = None
-        self._mark_released()
-        if self._stopped or self._user_disconnected:
-            return
-        if previous_speed and self._resume_speed:
+        active = not (self._stopped or self._user_disconnected)
+        if active and previous_speed and self._resume_speed:
+            # Set before _mark_released runs the state callbacks, so they can
+            # tell that the train will move again (``resume_pending``).
             self._pending_resume_speed = previous_speed
+        self._mark_released()
+        if not active:
+            return
         if self._always_connected:
             self._schedule_reconnect(RECONNECT_ATTEMPTS_ALWAYS_CONNECTED)
         elif previous_speed:

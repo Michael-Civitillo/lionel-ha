@@ -29,7 +29,8 @@ The checksum formula comes from the original reverse engineering work. No public
 official app shows the checksum byte, and locomotives have been observed to accept frames with a
 wrong one, so two other conventions exist in community projects. The client library sends the
 standard form by default and can be switched (`ChecksumMode`) for a locomotive that turns out to
-be stricter:
+be stricter. In Home Assistant the switch is *Configure → Advanced Bluetooth settings → Command
+checksum*; the command line tool takes `--checksum`:
 
 | Mode | Last byte | Speed 16 | Used by |
 |---|---|---|---|
@@ -38,7 +39,8 @@ be stricter:
 | `none` | no checksum byte | `00 45 10` | iamjoshk's ESPHome reference |
 
 Commands are written with a response when the characteristic supports it (the default of the
-Bluetooth library). `WriteMode` forces writes with or without a response.
+Bluetooth library). `WriteMode` forces writes with or without a response (*Command write mode*
+in the advanced options, `--write-mode` in the command line tool).
 
 ## Commands
 

@@ -29,6 +29,9 @@ from .lionchief_ble.models import SoundChannel, TrainState
 from .models import LionChiefConfigEntry
 from .profiles import Profile
 
+# The client runs one Bluetooth operation at a time itself.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class LionChiefNumberDescription(NumberEntityDescription):

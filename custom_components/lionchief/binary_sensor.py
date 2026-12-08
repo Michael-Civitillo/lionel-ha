@@ -19,6 +19,9 @@ from .coordinator import LionChiefCoordinator
 from .entity import LionChiefEntity
 from .models import LionChiefConfigEntry
 
+# Nothing is polled; state comes from the coordinator.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

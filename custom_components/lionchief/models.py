@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 
@@ -20,11 +20,14 @@ class LionChiefRuntimeData:
 
     Stored on ``entry.runtime_data`` by ``async_setup_entry``; every platform's
     ``async_setup_entry`` reads it instead of using ``hass.data``.
+    ``applied_options`` is a copy of the options the client currently runs
+    with, so the update listener can tell what changed.
     """
 
     client: LionChiefClient
     coordinator: LionChiefCoordinator
     profile: Profile
+    applied_options: dict[str, Any] = field(default_factory=dict)
 
 
 type LionChiefConfigEntry = ConfigEntry[LionChiefRuntimeData]

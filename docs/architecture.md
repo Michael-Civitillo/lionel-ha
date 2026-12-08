@@ -37,21 +37,22 @@ A test (`tests/test_consistency.py`) fails if the protocol layer ever imports Ho
 | `lionchief_ble/models.py` | `TrainState`, `DeviceIdentity`, `StatusUpdate`, enums | the locomotive gains a new piece of state |
 | `lionchief_ble/client.py` | `LionChiefClient`: connect on demand, locks, idle release, reconnect, state queries, notifications, identity read, one `set_*` method per command | adding a command, changing connection behaviour |
 | `lionchief_ble/exceptions.py` | error types | rarely |
-| `__init__.py` | `async_setup_entry`/`async_unload_entry`: wires client, coordinator and platforms | setup/teardown changes |
+| `__init__.py` | `async_setup_entry`/`async_unload_entry`: wires client, coordinator and platforms. `client_settings` and `entity_settings` read the options; the update listener applies changed options | setup/teardown changes, adding an option |
 | `const.py` | domain, option keys and defaults, service and event names | adding an option, service or event |
 | `models.py` | `LionChiefRuntimeData` stored on the config entry, `LionChiefConfigEntry` type | adding something every platform needs |
 | `profiles.py` | **Capability profiles** per locomotive family (which entities exist, ranges, experimental features) | supporting a new family |
-| `coordinator.py` | bridges client callbacks to entities, tracks availability, fires `lionchief_frame` events, persists identity | changing how state or availability reaches entities |
-| `entity.py` | `LionChiefEntity` base class: unique id, device info, availability, `async_run_command` error handling | something every entity needs |
+| `coordinator.py` | bridges client callbacks to entities, tracks availability (advertisements and a periodic presence check), fires `lionchief_frame` events, persists identity, raises repair issues, reloads the entry once that is safe | changing how state or availability reaches entities |
+| `entity.py` | `LionChiefEntity` base class: unique id, device info, availability. `async_run_client_command` (used by entities and services) runs a command with a timeout, tells the coordinator it is running and turns failures into translated errors | something every entity needs |
 | `number.py` `select.py` `switch.py` `light.py` `button.py` `binary_sensor.py` `sensor.py` | one file per Home Assistant platform, description based | adding or changing an entity |
-| `config_flow.py` | discovery flow, manual picker, options flow | onboarding or options changes |
+| `config_flow.py` | discovery flow, picker, the *not listed* menu (search again, every device in range, manual address), the listen-only notice, options flow with a collapsed advanced section | onboarding or options changes |
 | `services.py` + `services.yaml` | `lionchief.horn`, `lionchief.announce`, `lionchief.send_command` | adding a service |
 | `diagnostics.py` | diagnostics download | exposing more debug data |
 | `strings.json` + `translations/en.json` | all user visible text (keep both identical) | any new entity, option, service, error |
 | `icons.json` | icons per entity and service | any new entity or service |
 | `manifest.json`, `../../hacs.json` | integration metadata, HACS metadata | version bumps, discovery matchers |
 | `scripts/lionchief_cli.py` | command line tool using only the protocol layer | bench testing features |
-| `tests/` | pytest suite with a fake BLE layer (`tests/fake_ble.py`) | every change |
+| `tests/` | pytest suite with a fake BLE layer (`tests/fake_ble.py`) and helpers (`tests/helpers.py`) | every change |
+| `requirements_test*.txt` | test dependencies for the oldest supported, the development and the newest Home Assistant release | Home Assistant upgrades |
 
 ## How data flows
 
@@ -61,10 +62,17 @@ A test (`tests/test_consistency.py`) fails if the protocol layer ever imports Ho
 2. Home Assistant matches the `bluetooth` matchers in `manifest.json` and calls
    `LionChiefConfigFlow.async_step_bluetooth`, which sets the unique id (the address), shows a
    confirmation form and stores `{address, local_name}` in the config entry.
-3. `async_setup_entry` looks the address up (`bluetooth.async_ble_device_from_address`), creates
-   a `LionChiefClient` with the options, resolves the capability `Profile`, builds the
-   `LionChiefCoordinator`, stores everything in `entry.runtime_data`, starts the coordinator's
-   subscriptions and forwards the entity platforms.
+   *Add integration* runs `async_step_user` instead: a list of locomotives heard by adapters that
+   can connect. When the user's locomotive is not in it, `async_step_not_listed` offers to search
+   again, `async_step_pick_device` (every connectable device in range) or `async_step_manual`
+   (type the address, `normalize_address`). `async_step_listen_only` explains a locomotive that
+   only listen-only adapters hear.
+3. `async_setup_entry` looks the address up (`bluetooth.async_ble_device_from_address`). The
+   entry loads even when no adapter hears the locomotive (a placeholder `BLEDevice` stands in
+   until the first advertisement; entities are unavailable until then). It creates a
+   `LionChiefClient` with `client_settings(entry.options)`, resolves the capability `Profile`,
+   builds the `LionChiefCoordinator`, stores everything in `entry.runtime_data`, forwards the
+   entity platforms and starts the coordinator's subscriptions.
 4. Each platform's `async_setup_entry` reads `entry.runtime_data`, filters its entity
    descriptions through the profile and creates entities.
 
@@ -78,8 +86,10 @@ service call → entity method → LionChiefEntity.async_run_command(lambda: cli
   → coordinator.async_set_updated_data(state) → every entity writes its new state
 ```
 
-`async_run_command` converts every BLE failure into a `HomeAssistantError` with a translated
-message, so entity code never needs try/except.
+`async_run_command` (entities) and `async_run_client_command` (services) convert every BLE
+failure into a `HomeAssistantError` with a translated message, so entity code never needs
+try/except. They also tell the coordinator that a command is running, so a reload never cuts
+one off, and refuse new commands once a reload has been scheduled (see *Options and reloads*).
 
 ### Status (locomotive → Home Assistant)
 
@@ -95,11 +105,44 @@ frame into a `lionchief_frame` event for automations and protocol discovery.
 
 ### Availability
 
-The coordinator subscribes to advertisements for the address (fresh `BLEDevice` and RSSI) and to
-`bluetooth.async_track_unavailable`. A locomotive is *available* while it is advertising or while
-we hold a connection (a connected locomotive does not advertise). Entities inherit this through
+A locomotive is *available* while an adapter that can connect hears it (*seen*) or while we hold
+its connection (a connected locomotive does not advertise). Entities inherit this through
 `LionChiefEntity.available`; the `Connected` binary sensor is always available so it can show
-"off".
+"off". The details live in the docstring of `coordinator.py`; in short:
+
+- Home Assistant only reports an advertisement when its content changed, so the coordinator
+  combines three sources: reported advertisements (mark it seen, hand the fresh `BLEDevice` to
+  the client), `bluetooth.async_track_unavailable` (mark it unseen) and a presence check every
+  `PRESENCE_INTERVAL` that reads when the locomotive was last heard (Home Assistant records that
+  time even for advertisements it does not report).
+- When a connection ends, the locomotive counts as seen for `RELEASE_GRACE` seconds; if it is
+  not heard again by then (power cut) it becomes unavailable.
+- With *always connected* the presence check also asks the client to reconnect. Only a
+  locomotive that just came back lifts the client's pause after failed attempts, so a device
+  that refuses connections is not hammered.
+
+### Repair issues
+
+The coordinator raises two repair issues, with the id `<key>_<entry id>`:
+`unsupported_device` (connected, but the LionChief command characteristic is missing) and
+`no_connectable_adapter` (for `LISTEN_ONLY_GRACE` seconds only listen-only adapters, such as
+Shelly devices, heard the locomotive). Both disappear by themselves once the cause is gone and
+are deleted when the entry is removed.
+
+### Options and reloads
+
+Changing the options does not reload the entry. `_async_update_listener` in `__init__.py` passes
+`client_settings(options)` to `client.configure`, which applies them to the running client, so a
+moving train keeps moving. Only the options in `entity_settings` (locomotive type and number of
+announcement buttons: they decide which entities exist) need a reload, and so does Device
+Information that reveals another locomotive family.
+
+Both go through `LionChiefCoordinator.async_reload_when_safe`. A reload closes the connection and
+the train stops, so the reload waits while the train moves, while a speed waits to be resumed
+after a dropped link (`client.resume_pending`) and while a command runs. The state callback, the
+end of every command and the presence check try again. Once the reload is scheduled, new
+commands are refused with the `reloading` error, so nothing can set the train moving at the
+last moment. Nothing is reloaded while the entry unloads or Home Assistant stops.
 
 ### Connection lifecycle (`client.py`)
 
@@ -109,10 +152,10 @@ we hold a connection (a connected locomotive does not advertise). Entities inher
 | Command while connected | reuse connection; the idle timer restarts when the command is done |
 | Idle timer fires, train stopped | send the disconnect notice `4B 00 00`, close the link (remote/app can take over) |
 | Idle timer fires, train moving | stay connected, re-arm the timer (**a released locomotive stops**) |
-| `always_connected` option | never idle out, reconnect whenever the locomotive is seen |
+| `always_connected` option | never idle out, reconnect whenever the locomotive is seen and on every presence check, with a growing pause after failed attempts (`async_request_connect`) |
 | User presses Disconnect | close and suspend automatic reconnects until the next command |
 | The link ends, for any reason | state: speed 0, horn off, not connected (`_mark_released`); the train stops by itself |
-| Unexpected drop while moving | one reconnect attempt, optionally resend the speed (`resume_speed`) unless a speed was commanded meanwhile |
+| Unexpected drop while moving | one reconnect attempt, optionally resend the speed (`resume_speed`) unless a speed was commanded meanwhile. `resume_pending` is true from the drop until the speed was sent or the attempt failed |
 | Write fails, link still up | retry on the **same** link, up to 3 tries. Closing it would stop a moving train |
 | Write fails, link gone or silent | clean up, reconnect, retry |
 | Locomotive not reachable | fail after one connection attempt; `establish_connection` has already retried |
@@ -128,8 +171,9 @@ up (a timeout) cannot leave a link half closed.
 
 ## Rules that must not be broken
 
-1. **Never release a moving locomotive.** The idle timer and unload paths must keep a train at
-   speed > 0 connected (unload is the exception: the train stops, which is the safe outcome).
+1. **Never release a moving locomotive.** The idle timer and reloads must keep a train at
+   speed > 0 connected; reloads go through `async_reload_when_safe`. Unloading and shutting down
+   are the exception: the train stops, which is the safe outcome.
 2. **The protocol layer never imports Home Assistant.** Tested.
 3. **Unverified commands are `Confidence.EXPERIMENTAL`** and their entities are disabled by default
    and gated by a profile. Only mark a command `CONFIRMED` with evidence from a real locomotive.
@@ -140,8 +184,9 @@ up (a timeout) cannot leave a link half closed.
    never override a newer command and never the speed.
 6. **The Bluetooth address is the unique id** of the config entry and the prefix of every entity
    unique id (`<address>_<key>`). Never change existing keys; it would orphan users' entities.
-7. **Options reload the entry** (`OptionsFlowWithReload`), which releases the connection. Document
-   any option that changes behaviour in `strings.json` `data_description`.
+7. **Options apply without a reload** (see *Options and reloads*). An option that decides which
+   entities exist goes into `entity_settings` and reloads, but only through
+   `async_reload_when_safe`. Document every option in `strings.json` `data_description`.
 8. **No extra PyPI requirements** in `manifest.json` unless unavoidable; bleak and
    bleak-retry-connector come from Home Assistant's bluetooth integration.
 9. **Tests and lint must pass** (`scripts/lint`): ruff format, ruff check, mypy, pytest with the
@@ -195,14 +240,18 @@ up (a timeout) cannot leave a link half closed.
 ### Add an option
 
 1. `const.py`: `CONF_<NAME>` key and `DEFAULT_<NAME>`.
-2. `config_flow.py` `LionChiefOptionsFlow.async_step_init`: add the field to the schema with a
-   selector and the current value as default.
-3. Read it where needed: `__init__.async_setup_entry` (client/profile construction) or a platform's
-   `async_setup_entry` via `entry.options.get(CONF_<NAME>, DEFAULT_<NAME>)`.
+2. `config_flow.py`: add the field with a selector and the stored value as default, to
+   `_options_schema` (everyday options) or `_advanced_schema` (compatibility switches, shown in
+   the collapsed *Advanced Bluetooth settings* section). The flow flattens the section, so the
+   value is stored as `entry.options[CONF_<NAME>]` either way.
+3. Use it. A connection setting: add a keyword argument to `LionChiefClient.configure` and a line
+   to `client_settings` in `__init__.py`; it then applies live, without a reload. An option that
+   decides which entities exist: read it in the platform's `async_setup_entry` and add it to
+   `entity_settings`, so changing it reloads (safely).
 4. `strings.json`/`translations/en.json`: `options.step.init.data.<key>` and
-   `data_description.<key>`.
-5. Tests: `tests/test_config_flow.py::test_options_flow` and the consistency test will fail until
-   the strings exist. README options table.
+   `data_description.<key>`, or the same under `options.step.init.sections.advanced`.
+5. Tests: `tests/test_config_flow.py` (the options flow), `tests/test_init.py` (applied live or
+   reloaded); `test_options_are_documented` fails until the strings exist. README options table.
 
 ### Add a service
 
@@ -237,6 +286,18 @@ up (a timeout) cannot leave a link half closed.
   with real radios (failing or hanging connects, writes, reads and disconnects, links that drop);
   use them to test the failure path of any connection change.
 - `tests/bluetooth.py` holds helpers copied from Home Assistant core to inject advertisements.
+- `tests/helpers.py`: `entity_id(hass, platform, key)` finds an entity by its key,
+  `device_entry(hass, entry)` the locomotive's device, and `wait_for(condition)` waits for the
+  client's own background tasks (reconnects, the post-connect housekeeping), which
+  `hass.async_block_till_done()` does not wait for.
+- `tests/conftest.py`: the `setup_entry` fixture loads a locomotive with `TEST_OPTIONS` (no idle
+  release, a short horn blast, no state questions after connecting, so tests see only the frames
+  they send); the autouse `fast_timers` fixture shortens every client delay.
 - `tests/test_consistency.py` enforces the rules above (translations, icons, HA-free protocol
   layer, version numbers). If it fails, fix the inconsistency; do not weaken the test.
 - Coverage must stay at or above the floor configured in `pyproject.toml`.
+- CI runs the tests against the oldest supported Home Assistant (`requirements_test_min.txt`,
+  must match `hacs.json`), the development version (`requirements_test.txt`) and the newest
+  release (`requirements_test_latest.txt`, run with `-p no:respx`). Code that differs between
+  releases checks for the feature (see `_EXTRACT_TAKES_HASS` in `services.py`), never the
+  version number.

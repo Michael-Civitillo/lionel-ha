@@ -21,6 +21,9 @@
       "announcement": {
         "default": "mdi:message-text"
       },
+      "connect": {
+        "default": "mdi:bluetooth-connect"
+      },
       "disconnect": {
         "default": "mdi:bluetooth-off"
       }
@@ -63,9 +66,18 @@
       },
       "bell_pitch": {
         "default": "mdi:music-note"
+      },
+      "speech_pitch": {
+        "default": "mdi:music-note"
+      },
+      "engine_pitch": {
+        "default": "mdi:music-note"
       }
     },
     "sensor": {
+      "adapter": {
+        "default": "mdi:access-point"
+      },
       "last_frame": {
         "default": "mdi:code-braces"
       }

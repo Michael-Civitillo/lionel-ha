@@ -59,20 +59,28 @@ issue with the diagnostics download from the device page.
 | **Random announcement** (button) | Plays one of the locomotive's phrases. |
 | **Announcement 1…6** (buttons, disabled by default) | Play a specific phrase. Enable the ones your engine responds to. |
 | **Master volume** (number, 0–7) and **Horn / Bell / Speech / Engine volume** (number, 0–15) | Sound levels (Configuration section). |
-| **Horn pitch**, **Bell pitch** (select, disabled by default) | Lowest … Highest. |
+| **Horn / Bell / Speech / Engine pitch** (select, disabled by default) | Lowest … Highest (Configuration section). |
 | **Smoke** (switch, experimental, LionChief Plus 2.0 / Legacy profiles only) | Unverified command, disabled by default. |
+| **Connect** (button) | Opens the connection now, so the next command responds instantly. |
 | **Disconnect** (button) | Releases the locomotive so the physical remote or the Lionel app can take over. |
 | **Connected** (binary sensor) | Whether Home Assistant currently holds the Bluetooth connection. |
-| **Signal strength**, **Last status frame** (sensors, disabled by default) | Diagnostics and protocol discovery. |
+| **Signal strength**, **Bluetooth adapter** (sensors, disabled by default) | How well, and through which adapter or proxy, Home Assistant hears the locomotive. Handy for placing proxies. |
+| **Last status frame** (sensor, disabled by default) | The raw status the locomotive last reported, for protocol discovery. |
 
 Also included:
 
 - **Automatic discovery.** A powered locomotive shows up under *Settings → Devices & services*.
+  Not discovered? Pick it from every Bluetooth device in range, or type its address (it can even
+  be switched off at the time).
+- **Repairs that say what is wrong**, for example when the only radio that hears the locomotive
+  cannot connect to devices (Shelly devices, some Zigbee coordinators), or when a device does not
+  accept LionChief commands.
 - **Multiple locomotives**, each its own device.
 - **Services** `lionchief.horn`, `lionchief.announce` and `lionchief.send_command` (raw command
   bytes for experimenting with newer engines).
 - **`lionchief_frame` events** for every status frame the locomotive sends, plus a diagnostics
-  download with the last 20 frames, so undocumented behaviour can be captured and shared.
+  download with the last 20 frames and every adapter that hears the locomotive, so undocumented
+  behaviour can be captured and shared.
 - **Device identity.** Model, firmware, hardware revision and serial number are read from the
   locomotive and shown on its device page.
 - Ships its own brand icon (shown by Home Assistant 2026.3 and newer without a brands-repository
@@ -87,6 +95,10 @@ Also included:
    - a USB Bluetooth adapter on the Home Assistant machine (for VMs it must be passed through to
      the VM), or
    - an ESPHome Bluetooth proxy (for example an M5Stack ATOM Lite flashed from your browser).
+
+The radio must be able to **connect** to devices. Some radios only listen: Shelly devices and
+SMLIGHT coordinators (for example the SLZB-MRW10) can report that a locomotive is there but
+cannot drive it. The integration tells you when that is the case.
 
 See [docs/hardware.md](docs/hardware.md) for recommended adapters, VM passthrough notes
 (Mac mini, Proxmox) and proxy setup.
@@ -115,7 +127,10 @@ Copy `custom_components/lionchief` into your `config/custom_components/` folder 
    so the engine is available.
 2. Home Assistant shows *Discovered: Lionel LionChief* under *Settings → Devices & services*.
    Click **Add**. If nothing is discovered, use **Add integration → Lionel LionChief** to pick the
-   engine from a list of locomotives currently in range.
+   engine from a list of locomotives currently in range. If yours is not in the list, tick
+   *My locomotive is not in this list* to search again, pick it from every Bluetooth device in
+   range, or enter its Bluetooth address. A locomotive added by address may be switched off; it
+   becomes available as soon as it advertises.
 3. Open the device page: the default name is the advertised Bluetooth name (for example
    `LC-0-1-0429-754D`); rename it to taste.
 
@@ -132,8 +147,21 @@ Device page → **Configure**:
 | Number of announcement buttons | 6 | How many numbered announcement buttons exist. |
 | Resume speed after an unexpected disconnect | off | A locomotive stops when its controller disappears. With this on, the last speed is sent again once reconnected. |
 
-Saving options reloads the integration, which releases the Bluetooth connection, so change them
-while the train is stopped (a moving locomotive stops when its controller disconnects).
+The collapsed **Advanced Bluetooth settings** section holds compatibility switches. Keep the
+defaults unless a compatibility report suggests otherwise:
+
+| Option | Default | Meaning |
+|---|---|---|
+| Read the locomotive's state after connecting | on | Ask for lights, bell, volumes and pitches after every connection, so Home Assistant shows what the locomotive is really doing. |
+| Tell the locomotive before disconnecting | on | Send the goodbye command the Lionel app sends before releasing the locomotive. |
+| Command write mode | Automatic | Whether to wait for the locomotive to confirm each command. |
+| Command checksum | Standard | How the last byte of each command is calculated ([protocol notes](docs/protocol.md#frames)). Only change it if the locomotive ignores every command. |
+
+Changes apply right away, even while the train runs. Only *Locomotive type* and *Number of
+announcement buttons* add or remove entities; for those the integration reloads, which releases
+the Bluetooth connection, so the reload waits until the train has stopped (a moving locomotive
+stops when its controller disconnects). While the reload runs, commands are refused for a
+moment with a message saying so.
 
 ## Services
 
@@ -226,16 +254,27 @@ For bench testing without Home Assistant (works on Linux, macOS and Windows):
 ```bash
 pip install bleak bleak-retry-connector
 python scripts/lionchief_cli.py scan
-python scripts/lionchief_cli.py drive LC-0-1-0429-754D     # interactive throttle
-python scripts/lionchief_cli.py info  LC-0-1-0429-754D     # GATT table + identity
+python scripts/lionchief_cli.py drive  LC-0-1-0429-754D    # interactive throttle
+python scripts/lionchief_cli.py status LC-0-1-0429-754D    # what the locomotive reports
+python scripts/lionchief_cli.py info   LC-0-1-0429-754D    # GATT table + identity
 python scripts/lionchief_cli.py --dump frames.log monitor LC-0-1-0429-754D
 ```
+
+`--checksum` and `--write-mode` (before the command) are the same compatibility switches as the
+advanced options, so you can find the right setting for a stubborn locomotive on the bench.
 
 ## FAQ
 
 **The locomotive shows as unavailable.** It is not advertising: track power is off, it is out of
 range, or another controller (the remote or the Lionel app) is connected to it. Switch the remote
-off and it reappears within a minute or so.
+off and it reappears within a minute or so. If *Settings → Repairs* says it *cannot be
+controlled*, the only radio that hears it cannot connect to devices; add a USB adapter or an
+ESPHome Bluetooth proxy near the track.
+
+**The locomotive is not discovered.** Use **Add integration → Lionel LionChief**, tick *My
+locomotive is not in this list* and pick it from every Bluetooth device in range or enter its
+address. The *Bluetooth* integration's advertisement monitor shows the devices Home Assistant
+hears.
 
 **My remote stopped working.** Home Assistant is connected. Press **Disconnect**, wait for the
 idle release, or turn off *Always stay connected*.

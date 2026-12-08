@@ -1,4 +1,4 @@
-"""Button entities: stop, horn blast, announcements, disconnect.
+"""Button entities: stop, horn blast, announcements, connect and disconnect.
 
 Buttons are momentary actions. Fixed ones live in ``DESCRIPTIONS``; the numbered
 announcement buttons are created from the "announcement count" option because
@@ -31,6 +31,9 @@ from .entity import LionChiefEntity
 from .lionchief_ble.client import LionChiefClient
 from .models import LionChiefConfigEntry
 
+# The client runs one Bluetooth operation at a time itself.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class LionChiefButtonDescription(ButtonEntityDescription):
@@ -60,6 +63,14 @@ DESCRIPTIONS: tuple[LionChiefButtonDescription, ...] = (
         key="announce_random",
         translation_key="announce_random",
         press_fn=lambda client, _entry: client.announce(0),
+    ),
+    # Connects now so the next command is instant (for example before a show).
+    # The connection is released again after the idle timeout.
+    LionChiefButtonDescription(
+        key="connect",
+        translation_key="connect",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda client, _entry: client.connect(),
     ),
     # Releases the locomotive so the hand-held remote or the app can take over.
     LionChiefButtonDescription(

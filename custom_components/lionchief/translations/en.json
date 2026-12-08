@@ -6,21 +6,63 @@
         "title": "Add a LionChief locomotive",
         "description": "Put the locomotive on powered track and switch its remote off so it is available, then pick it from the list.",
         "data": {
-          "address": "Locomotive"
+          "address": "Locomotive",
+          "not_listed": "My locomotive is not in this list"
         },
         "data_description": {
-          "address": "Locomotives currently seen by your Bluetooth adapters."
+          "address": "Locomotives currently seen by Bluetooth adapters that can connect to them, strongest signal first.",
+          "not_listed": "Search again, pick from every Bluetooth device in range or enter the address."
         }
       },
       "bluetooth_confirm": {
         "title": "LionChief locomotive found",
         "description": "Do you want to add {name} ({address}) to Home Assistant?"
+      },
+      "not_listed": {
+        "title": "No new locomotive found",
+        "description": "No Bluetooth adapter that can connect sees a new LionChief locomotive. Make sure track power is on, the remote is switched off and the locomotive is close to a Bluetooth adapter or an ESPHome Bluetooth proxy. See the [hardware guide]({url}) for adapters that work.",
+        "menu_options": {
+          "user": "Search again",
+          "pick_device": "Pick from all Bluetooth devices in range",
+          "manual": "Enter the Bluetooth address"
+        }
+      },
+      "listen_only": {
+        "title": "This locomotive cannot be controlled yet",
+        "description": "{name} is only heard by {adapter}, which can listen to Bluetooth devices but cannot connect to them. Shelly devices and some Zigbee coordinators work this way. Move a Bluetooth adapter or an ESPHome Bluetooth proxy closer to the track, then search again. See the [hardware guide]({url}) for adapters that work.",
+        "menu_options": {
+          "user": "Search again",
+          "manual": "Add it anyway by its address"
+        }
+      },
+      "pick_device": {
+        "title": "Pick your locomotive",
+        "description": "Every Bluetooth device that an adapter able to connect can hear, strongest signal first. LionChief locomotives usually advertise a name that starts with LC-.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "manual": {
+        "title": "Enter the Bluetooth address",
+        "description": "Use this when the locomotive is switched off right now or advertises in a way this integration does not recognise. It becomes available as soon as an adapter that can connect hears it.",
+        "data": {
+          "address": "Bluetooth address",
+          "name": "Name"
+        },
+        "data_description": {
+          "address": "Six pairs of hex digits, for example 44:A6:E5:12:34:56. The Bluetooth integration and most scanner apps show it.",
+          "name": "Optional. Defaults to the name the locomotive advertises."
+        }
       }
+    },
+    "error": {
+      "invalid_address": "This is not a Bluetooth address. Use six pairs of hex digits, for example 44:A6:E5:12:34:56."
     },
     "abort": {
       "already_configured": "This locomotive is already configured.",
       "already_in_progress": "Setup is already in progress for this locomotive.",
-      "no_devices_found": "No LionChief locomotive was found. Make sure track power is on and the remote is switched off.",
+      "no_devices_found": "No Bluetooth device was found by an adapter that can connect. Make sure track power is on and the remote is switched off.",
+      "no_connectable_adapter": "Home Assistant has no Bluetooth adapter that can connect to devices. Add a Bluetooth adapter or an ESPHome Bluetooth proxy; Shelly devices and some Zigbee coordinators can only listen. See the [hardware guide]({url}).",
       "not_supported": "This Bluetooth device is not a LionChief locomotive."
     }
   },
@@ -28,6 +70,7 @@
     "step": {
       "init": {
         "title": "LionChief options",
+        "description": "Changes apply right away. Changing the locomotive type or the number of announcement buttons adds or removes entities, so the integration reloads once the train is stopped.",
         "data": {
           "idle_timeout": "Release the connection after (seconds)",
           "always_connected": "Always stay connected",
@@ -43,6 +86,24 @@
           "locomotive_type": "Pick your locomotive family to enable the matching features. Automatic uses the information read from the locomotive.",
           "announcement_count": "How many numbered announcement buttons to create. They are disabled by default; enable the ones your locomotive responds to.",
           "resume_speed": "If the connection drops while running, send the last speed again once reconnected. Off by default for safety."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced Bluetooth settings",
+            "description": "Compatibility switches for locomotives that do not respond as expected. Keep the defaults unless a compatibility report suggests otherwise.",
+            "data": {
+              "sync_state": "Read the locomotive's state after connecting",
+              "send_disconnect_notice": "Tell the locomotive before disconnecting",
+              "write_mode": "Command write mode",
+              "checksum_mode": "Command checksum"
+            },
+            "data_description": {
+              "sync_state": "Ask the locomotive for its lights, bell and sound settings after every connection, so Home Assistant shows what it is really doing.",
+              "send_disconnect_notice": "Send the goodbye command the official app sends before Home Assistant releases the locomotive.",
+              "write_mode": "Automatic waits for the locomotive to confirm each command when it can. Without confirmation is faster but failures go unnoticed.",
+              "checksum_mode": "How the last byte of every command is calculated. Only change this if the locomotive ignores all commands."
+            }
+          }
         }
       }
     }
@@ -54,6 +115,20 @@
         "lionchief": "LionChief",
         "lionchief_plus_2": "LionChief Plus 2.0",
         "legacy_bluetooth": "Legacy with Bluetooth"
+      }
+    },
+    "write_mode": {
+      "options": {
+        "auto": "Automatic (recommended)",
+        "with_response": "Always wait for confirmation",
+        "without_response": "Never wait for confirmation"
+      }
+    },
+    "checksum_mode": {
+      "options": {
+        "standard": "Standard (recommended)",
+        "ones_complement": "Ones' complement",
+        "none": "No checksum"
       }
     }
   },
@@ -75,6 +150,9 @@
       },
       "announcement": {
         "name": "Announcement {number}"
+      },
+      "connect": {
+        "name": "Connect"
       },
       "disconnect": {
         "name": "Disconnect"
@@ -132,11 +210,34 @@
           "high": "High",
           "highest": "Highest"
         }
+      },
+      "speech_pitch": {
+        "name": "Speech pitch",
+        "state": {
+          "lowest": "Lowest",
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "highest": "Highest"
+        }
+      },
+      "engine_pitch": {
+        "name": "Engine pitch",
+        "state": {
+          "lowest": "Lowest",
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "highest": "Highest"
+        }
       }
     },
     "sensor": {
       "signal_strength": {
         "name": "Signal strength"
+      },
+      "adapter": {
+        "name": "Bluetooth adapter"
       },
       "last_frame": {
         "name": "Last status frame"
@@ -177,34 +278,65 @@
     },
     "send_command": {
       "name": "Send raw command",
-      "description": "Sends an arbitrary LionChief command. Use this to try commands that are not exposed as entities yet; the header and checksum are added for you.",
+      "description": "Sends an arbitrary LionChief command. Use this to try commands that are not exposed as entities yet; the header and checksum are added for you. Commands that may change the locomotive's stored configuration are refused.",
       "fields": {
         "command": {
           "name": "Command",
-          "description": "The command byte in hex, for example 52."
+          "description": "The command byte as hex text, for example \"52\". In YAML put it in quotes, otherwise it is read as a number."
         },
         "data": {
           "name": "Data",
-          "description": "Argument bytes in hex, for example 01 or 01 0E FE."
+          "description": "Argument bytes as hex text, for example \"01\" or \"01 0E FE\", or a list of byte values such as [1, 14, 254]."
         }
       }
     }
   },
   "exceptions": {
-    "device_not_found": {
-      "message": "LionChief locomotive {address} is not seen by any Bluetooth adapter. Make sure track power is on and the remote is switched off."
-    },
     "command_failed": {
       "message": "Could not send the command to {name}: {error}"
     },
     "command_timeout": {
-      "message": "Timed out sending the command to {name}."
+      "message": "{name} did not respond in time. Make sure it has power and is close to a Bluetooth adapter or proxy."
+    },
+    "not_reachable": {
+      "message": "{name} cannot be reached. Make sure track power is on, the remote is switched off and a Bluetooth adapter or ESPHome Bluetooth proxy that can connect is in range."
+    },
+    "out_of_slots": {
+      "message": "Every Bluetooth adapter in range of {name} is busy with other connections. Free a connection or add an ESPHome Bluetooth proxy near the track."
+    },
+    "connection_interrupted": {
+      "message": "The connection to {name} was interrupted. Please try again."
+    },
+    "reloading": {
+      "message": "{name} is applying new settings. Try again in a moment."
+    },
+    "unsupported_device": {
+      "message": "{name} does not accept LionChief commands. It may be a different kind of device or a locomotive that is not supported yet."
+    },
+    "not_available": {
+      "message": "Not available right now: {name}. Switch on track power and make sure the remote is switched off."
     },
     "no_target": {
       "message": "No LionChief locomotive matched the selected target."
     },
     "invalid_hex": {
       "message": "Invalid hex bytes: {error}"
+    },
+    "command_not_text": {
+      "message": "The {field} field must be hex text, for example \"52\". In YAML put it in quotes, otherwise it is read as a number."
+    },
+    "risky_command": {
+      "message": "Command {opcode} is refused because it {reason}."
+    }
+  },
+  "issues": {
+    "unsupported_device": {
+      "title": "{name} does not accept LionChief commands",
+      "description": "Home Assistant connected to {name}, but the device does not offer the LionChief command channel. It may be a different device with a similar name, or a newer locomotive that works differently. Please open a compatibility report and attach the diagnostics of this device so support can be added."
+    },
+    "no_connectable_adapter": {
+      "title": "{name} cannot be controlled",
+      "description": "{name} is only heard by {adapter}, which can listen to Bluetooth devices but cannot connect to them. Add a Bluetooth adapter or an ESPHome Bluetooth proxy near the track. This notice disappears once an adapter that can connect hears the locomotive."
     }
   }
 }

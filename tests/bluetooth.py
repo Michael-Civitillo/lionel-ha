@@ -6,11 +6,11 @@ Adapted from Home Assistant core ``tests/components/bluetooth/__init__.py``
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from bleak.backends.scanner import AdvertisementData, BLEDevice
 from homeassistant.components.bluetooth import (
+    MONOTONIC_TIME,
     SOURCE_LOCAL,
     BluetoothServiceInfoBleak,
     async_get_advertisement_callback,
@@ -68,8 +68,12 @@ def make_service_info(
     rssi: int = -60,
     connectable: bool = True,
     source: str = SOURCE_LOCAL,
+    time: float | None = None,
 ) -> BluetoothServiceInfoBleak:
-    """Build a BluetoothServiceInfoBleak the way the manager would."""
+    """Build a BluetoothServiceInfoBleak the way the manager would.
+
+    ``time`` defaults to now on Home Assistant's Bluetooth clock.
+    """
     advertisement = generate_advertisement_data(
         local_name=name, service_uuids=service_uuids, rssi=rssi
     )
@@ -85,7 +89,7 @@ def make_service_info(
         device=device,
         advertisement=advertisement,
         connectable=connectable,
-        time=time.monotonic(),
+        time=MONOTONIC_TIME() if time is None else time,
         tx_power=-127,
         raw=None,
     )

@@ -17,6 +17,9 @@ from .coordinator import LionChiefCoordinator
 from .entity import LionChiefEntity
 from .models import LionChiefConfigEntry
 
+# The client runs one Bluetooth operation at a time itself.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

@@ -16,8 +16,41 @@ All notable changes to this project are documented here. The format follows
   pitches can show what the locomotive remembers.
 - Compatibility switches in the client library: three checksum conventions and writes with or
   without response.
+- *Advanced Bluetooth settings* in the options: read the locomotive's state after connecting,
+  tell it before disconnecting, command write mode and command checksum.
+- Setup for a locomotive that is not discovered: pick it from every Bluetooth device in range or
+  enter its Bluetooth address (it may be switched off at the time).
+- Repairs that explain what is wrong: a locomotive heard only by radios that cannot connect
+  (Shelly devices, SMLIGHT coordinators), and a device that does not accept LionChief commands.
+  Setup explains the same when no radio that can connect hears the locomotive.
+- *Connect* button, *Speech pitch* and *Engine pitch* selects and a *Bluetooth adapter* sensor
+  that shows which adapter or proxy hears the locomotive.
+- Diagnostics list every adapter and proxy that hears the locomotive, and also work for a
+  locomotive that failed to load.
+- Command line tool: `status` command, `--checksum` and `--write-mode` switches.
+- CI runs the tests against the oldest supported and the newest Home Assistant release.
 
 ### Fixed
+
+- A locomotive that comes back with exactly the same advertisement as before is noticed again,
+  and one whose power was cut right after a connection ended no longer stays available.
+- The integration loads when the locomotive is switched off at startup instead of failing and
+  retrying; its entities become available when it advertises.
+- Changing the options no longer reloads the integration, which stopped a moving train. The two
+  options that add or remove entities reload once the train has stopped, no speed is waiting to
+  be resumed and no command is running; commands sent during that reload are refused with a
+  clear message.
+- Services skip locomotives that are switched off and fail at once, naming them, when no target
+  is available. Service calls time out instead of hanging.
+- Errors say what to do: every adapter busy, locomotive not reachable, connection interrupted,
+  device not supported.
+- `lionchief.send_command` explains values that YAML read as numbers (unquoted `0x52`) instead
+  of sending the wrong byte.
+- The signal strength sensor now follows the signal (Home Assistant does not report
+  advertisements that only differ in strength) and keeps its last value while connected.
+- *Always stay connected* keeps trying while the locomotive is seen, with a growing pause, and
+  no longer retries a device that refuses connections on every advertisement.
+- No error is logged when the integration unloads after Home Assistant started shutting down.
 
 - A command that failed while the connection was still up no longer closes the connection, which
   used to stop a moving train. The command is retried on the same connection instead.
@@ -41,6 +74,7 @@ All notable changes to this project are documented here. The format follows
 - The speed reported in a status frame is no longer copied into the speed entity. It is not
   established what it measures, and a wrong value would keep the connection open for ever. The
   value is still shown on the *Last status frame* sensor.
+- A status frame that the locomotive repeats within a second fires one `lionchief_frame` event.
 
 ## [0.1.0] - 2026-11-08
 

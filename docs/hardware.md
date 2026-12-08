@@ -74,13 +74,41 @@ locomotive with its remote switched off: *Discovered: Lionel LionChief* appears 
 4. Place it near the track, at least 3 m from your Wi-Fi router. It supports three active
    connections (that is three locomotives connected at the same time) by default.
 
-Shelly Plus devices can also act as Bluetooth proxies, but they only relay advertisements and
-cannot connect to locomotives, so they are not sufficient on their own.
+## Radios that can only listen
+
+Driving a locomotive needs an active Bluetooth connection. Some radios that Home Assistant
+accepts as Bluetooth scanners only relay advertisements and can never connect:
+
+- Shelly devices acting as Bluetooth proxies;
+- SMLIGHT coordinators with Bluetooth, for example the SLZB-MRW10, with their stock firmware.
+
+They still help Home Assistant notice that a locomotive is there, but you need at least one
+adapter from Option A or an ESPHome proxy from Option B in range of the track. The integration
+says so instead of failing silently:
+
+- setup aborts with *no Bluetooth adapter that can connect* when Home Assistant has none at all;
+- the setup list explains it when a locomotive is only heard by a listen-only radio;
+- for a configured locomotive, *Settings → Repairs* shows *… cannot be controlled* after about
+  a minute in which only listen-only radios heard it. It disappears by itself once a radio that
+  can connect hears the locomotive.
+
+## Finding the best place for a proxy
+
+Enable the diagnostic sensors **Signal strength** and **Bluetooth adapter** on the locomotive's
+device page. They show how strongly, and through which adapter or proxy, Home Assistant hears
+the locomotive (values closer to 0 dBm are better; below about −85 dBm connections become
+unreliable). The diagnostics download lists every adapter and proxy that hears it, with signal
+strength and whether it can connect.
 
 ## Troubleshooting
 
 - **No discovery:** the locomotive only advertises while it is *available*, meaning powered and
-  not connected to a remote or the app. Switch the remote off.
+  not connected to a remote or the app. Switch the remote off. If it still does not appear, add
+  it with *Add integration → Lionel LionChief → My locomotive is not in this list* and pick it
+  from every device in range or type its address.
+- **"Every Bluetooth adapter in range is busy":** each adapter holds a handful of connections
+  (see the table above), shared with every other Bluetooth integration. Free one or add an
+  ESPHome proxy near the track.
 - **Unexpected disconnects while running:** range or interference. The train stops itself when it
   loses its controller; move the radio closer, use USB 2.0, or add a proxy next to the track.
 - **"Unavailable" while the remote is in use:** expected. A connected locomotive does not

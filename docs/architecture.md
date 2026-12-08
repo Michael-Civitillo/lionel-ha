@@ -224,7 +224,8 @@ up (a timeout) cannot leave a link half closed.
    it with a profile flag.
 6. Tests: add the tuple to `EXPECTED` in `tests/test_entities.py` and a behaviour test that
    checks the exact bytes written (`connector.client.writes`).
-7. README feature table.
+7. README: add a row to the *Your train's controls* table; mark it *hidden* when it is
+   disabled by default.
 
 ### Support a new locomotive family
 
@@ -251,7 +252,9 @@ up (a timeout) cannot leave a link half closed.
 4. `strings.json`/`translations/en.json`: `options.step.init.data.<key>` and
    `data_description.<key>`, or the same under `options.step.init.sections.advanced`.
 5. Tests: `tests/test_config_flow.py` (the options flow), `tests/test_init.py` (applied live or
-   reloaded); `test_options_are_documented` fails until the strings exist. README options table.
+   reloaded); `test_options_are_documented` fails until the strings exist.
+6. README: add a row to the *Options* table, or to the *Advanced Bluetooth settings* table for a
+   compatibility switch.
 
 ### Add a service
 
@@ -263,6 +266,7 @@ up (a timeout) cannot leave a link half closed.
 4. `strings.json`/`translations/en.json`: `services.<name>` with name, description and fields.
 5. `icons.json`: `services.<name>.service`.
 6. Tests: `tests/test_services.py`.
+7. README: add an example under *For tinkerers → Actions*.
 
 ### Decode a new status frame
 

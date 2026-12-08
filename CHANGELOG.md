@@ -71,6 +71,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Friendlier README: a quick tour, one-click setup buttons, a table of the train's controls,
+  ready-to-copy automations in the current YAML syntax and plain-language troubleshooting.
 - The speed reported in a status frame is no longer copied into the speed entity. It is not
   established what it measures, and a wrong value would keep the connection open for ever. The
   value is still shown on the *Last status frame* sensor.
